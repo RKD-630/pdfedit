@@ -74,6 +74,14 @@
       }
     };
 
+    const viewerZoomState = {
+      scale: 1,
+      minScale: 1,
+      maxScale: 4,
+      panX: 0,
+      panY: 0
+    };
+
     const eraserState = {
       active: false,
       shape: 'round',
@@ -523,54 +531,6 @@
       return lib;
     }
 
-    async function ensureMammothLoaded() {
-      if (window.mammoth) return window.mammoth;
-      const cdns = [
-        'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js',
-        'https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js',
-        'https://unpkg.com/mammoth@1.6.0/mammoth.browser.min.js'
-      ];
-      for (const url of cdns) {
-        if (window.mammoth) break;
-        try { await loadExternalScript(url); } catch (_) {}
-      }
-      return window.mammoth || null;
-    }
-
-    async function ensureJsPdfLoaded() {
-      const getCtor = () => (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
-      if (getCtor()) return getCtor();
-      updateProgressOverlay({ subtitle: 'Loading PDF export engine...' });
-      const cdns = [
-        'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
-        'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js',
-        'https://unpkg.com/jspdf@2.5.1/dist/jspdf.umd.min.js'
-      ];
-      for (const url of cdns) {
-        if (getCtor()) break;
-        try { await loadExternalScript(url); } catch (_) {}
-      }
-      const ctor = getCtor();
-      if (!ctor) throw new Error('jsPDF library is not available.');
-      return ctor;
-    }
-
-    async function ensureJsZipLoaded() {
-      if (window.JSZip) return window.JSZip;
-      updateProgressOverlay({ subtitle: 'Loading ZIP export engine...' });
-      const cdns = [
-        'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
-        'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',
-        'https://unpkg.com/jszip@3.10.1/dist/jszip.min.js'
-      ];
-      for (const url of cdns) {
-        if (window.JSZip) break;
-        try { await loadExternalScript(url); } catch (_) {}
-      }
-      if (!window.JSZip) throw new Error('JSZip library is not available.');
-      return window.JSZip;
-    }
-
     async function handleFileImport(event) {
       const inputEl = event.target;
       const files = Array.from(inputEl.files || []);
@@ -728,24 +688,20 @@
     async function importDocxFile(file) {
       const arrayBuffer = await readFileAsArrayBuffer(file);
       let text = '';
-      const mammothLib = await ensureMammothLoaded();
-      if (mammothLib) {
-        const result = await mammothLib.extractRawText({ arrayBuffer });
+      if (window.mammoth) {
+        const result = await window.mammoth.extractRawText({ arrayBuffer });
         text = (result.value || '').trim();
-      } else {
-        const JSZipLib = await ensureJsZipLoaded();
-        if (JSZipLib) {
-          const zip = await JSZipLib.loadAsync(arrayBuffer);
-          const docXml = zip.file('word/document.xml');
-          if (docXml) {
-            const xmlStr = await docXml.async('string');
-            const parser = new DOMParser();
-            const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
-            const paragraphs = Array.from(xmlDoc.getElementsByTagName('w:p'));
-            text = paragraphs.map(p =>
-              Array.from(p.getElementsByTagName('w:t')).map(t => t.textContent).join('')
-            ).join('\n').trim();
-          }
+      } else if (window.JSZip) {
+        const zip = await window.JSZip.loadAsync(arrayBuffer);
+        const docXml = zip.file('word/document.xml');
+        if (docXml) {
+          const xmlStr = await docXml.async('string');
+          const parser = new DOMParser();
+          const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+          const paragraphs = Array.from(xmlDoc.getElementsByTagName('w:p'));
+          text = paragraphs.map(p =>
+            Array.from(p.getElementsByTagName('w:t')).map(t => t.textContent).join('')
+          ).join('\n').trim();
         }
       }
       return paginateTextToPages(text || '(Empty Word Document)', file.name, 'word');
@@ -815,7 +771,7 @@
     async function loadSamplePages() {
       const samples = [
         { title: 'Invoice_Scan_01.jpg', bg: '#f8fafc', accent: '#4f46e5', heading: 'INVOICE #2026-084', sub: 'DocuScan Enterprise Services', lines: ['Client: Horizon Digital Labs', 'Date: December 4, 2026', 'Amount Due: $2,450.00', 'Status: Approved for Processing'] },
-        { title: 'Project_Brief.docx', bg: '#ffffff', accent: '#059669', heading: 'Q4 Product Roadmap', sub: 'Executive Summary & Milestones', lines: ['1. Mobile-first PDF scanning engine', '2. Real-time 8-point border auto-detection', '3. One-tap PDF Filter Templates below preview', '4. Fast large-PDF & ZIP export pipeline'] },
+        { title: 'Project_Brief.docx', bg: '#ffffff', accent: '#059669', heading: 'Q4 Product Roadmap', sub: 'Executive Summary & Milestones', lines: ['1. Mobile-first PDF scanning engine', '2. Real-time 8-point border auto-detection', '3. Outward/Inward Zoom In & Zoom Out controls', '4. Fast large-PDF & ZIP export pipeline'] },
         { title: 'Meeting_Notes.jpg', bg: '#fffbeb', accent: '#d97706', heading: 'Design Review Notes', sub: 'Sprint 14 Action Items', lines: ['• Finalize volume-style filter slider UI', '• Verify touch swipe navigation on mobile', '• Add Roman numeral page number formats', '• Complete QA pass before release'] }
       ];
 
@@ -1007,8 +963,72 @@
     }
 
     // =========================================================================
-    // 8. FULL-SCREEN PAGE VIEWER, FILTER TEMPLATES BAR & BRIGHTNESS DECK
+    // 8. FULL-SCREEN PAGE VIEWER, ZOOM ENGINE, FILTER TEMPLATES & BRIGHTNESS
     // =========================================================================
+    function clampViewerPan() {
+      const canvas = document.getElementById('viewerCanvas');
+      const stage = document.getElementById('viewerStage');
+      if (!canvas || !stage) return;
+      const baseW = parseFloat(canvas.style.width) || canvas.clientWidth || 0;
+      const baseH = parseFloat(canvas.style.height) || canvas.clientHeight || 0;
+      const s = viewerZoomState.scale;
+      if (s <= 1.001) {
+        viewerZoomState.panX = 0;
+        viewerZoomState.panY = 0;
+        return;
+      }
+      const maxX = Math.max(0, (baseW * s - stage.clientWidth) / 2 + 40);
+      const maxY = Math.max(0, (baseH * s - stage.clientHeight) / 2 + 40);
+      viewerZoomState.panX = Math.max(-maxX, Math.min(maxX, viewerZoomState.panX));
+      viewerZoomState.panY = Math.max(-maxY, Math.min(maxY, viewerZoomState.panY));
+    }
+
+    function applyViewerZoomTransform(animate = false) {
+      const pageCard = document.getElementById('viewerPageCard');
+      const hud = document.getElementById('viewerZoomHud');
+      const pctEl = document.getElementById('viewerZoomPercent');
+      if (!pageCard) return;
+
+      clampViewerPan();
+      const s = viewerZoomState.scale;
+      const px = viewerZoomState.panX;
+      const py = viewerZoomState.panY;
+
+      pageCard.style.transition = animate ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+      pageCard.style.transform = `translate3d(${px}px, ${py}px, 0) scale(${s})`;
+      pageCard.style.opacity = '1';
+
+      if (animate) {
+        setTimeout(() => { pageCard.style.transition = ''; }, 190);
+      }
+
+      const pct = Math.round(s * 100);
+      if (pctEl) pctEl.textContent = `${pct}%`;
+      if (hud) {
+        const isZoomed = s > 1.01;
+        hud.classList.toggle('hidden', !isZoomed);
+        hud.classList.toggle('flex', isZoomed);
+      }
+    }
+
+    function setViewerZoom(newScale, animate = false) {
+      const clamped = Math.max(viewerZoomState.minScale, Math.min(viewerZoomState.maxScale, newScale));
+      viewerZoomState.scale = Math.round(clamped * 100) / 100;
+      if (viewerZoomState.scale <= 1.01) {
+        viewerZoomState.scale = 1;
+        viewerZoomState.panX = 0;
+        viewerZoomState.panY = 0;
+      }
+      applyViewerZoomTransform(animate);
+    }
+
+    function resetViewerZoom(animate = true) {
+      viewerZoomState.scale = 1;
+      viewerZoomState.panX = 0;
+      viewerZoomState.panY = 0;
+      applyViewerZoomTransform(animate);
+    }
+
     function syncViewerFilterTemplatesVisibility() {
       const bar = document.getElementById('viewerFilterTemplatesBar');
       if (!bar) return;
@@ -1073,6 +1093,7 @@
       const idx = state.pages.findIndex(p => p.id === id);
       if (idx === -1) return;
       state.activePageIndex = idx;
+      resetViewerZoom(false);
       document.getElementById('viewerView').classList.remove('hidden');
       document.getElementById('brightnessPanel').classList.add('hidden');
       document.getElementById('viewerPdfName').textContent = state.pdfName;
@@ -1082,6 +1103,7 @@
 
     function closeViewer() {
       if (eraserState.active) exitEraserMode(false);
+      resetViewerZoom(false);
       document.getElementById('viewerView').classList.add('hidden');
       document.getElementById('brightnessPanel').classList.add('hidden');
       document.getElementById('viewerFilterTemplatesBar').classList.add('hidden');
@@ -1093,6 +1115,7 @@
       if (eraserState.active) return;
       const next = state.activePageIndex + delta;
       if (next < 0 || next >= state.pages.length) return;
+      resetViewerZoom(false);
       state.activePageIndex = next;
       renderActiveViewerPage(true);
     }
@@ -1155,7 +1178,7 @@
       if (!stage || !canvas || !canvas.width || !canvas.height) return;
 
       const styles = window.getComputedStyle(stage);
-      const padX = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
+      const padX = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0) + 18;
       const padY = (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0);
       const availW = Math.max(100, stage.clientWidth - padX);
       const availH = Math.max(100, stage.clientHeight - padY);
@@ -1163,6 +1186,7 @@
       const scale = Math.min(availW / canvas.width, availH / canvas.height);
       canvas.style.width = `${Math.floor(canvas.width * scale)}px`;
       canvas.style.height = `${Math.floor(canvas.height * scale)}px`;
+      applyViewerZoomTransform(false);
     }
 
     function initViewerStageObserver() {
@@ -1318,6 +1342,7 @@
       const page = state.pages[state.activePageIndex];
       if (!page) return;
 
+      resetViewerZoom(false);
       document.getElementById('brightnessPanel').classList.add('hidden');
       eraserState.active = true;
       eraserState.strokes = [];
@@ -1328,12 +1353,8 @@
       if (stage) stage.classList.remove('viewer-draggable', 'is-dragging');
       const hintEl = document.getElementById('viewerDragHint');
       if (hintEl) hintEl.classList.add('hidden');
-      const pageCard = document.getElementById('viewerPageCard');
-      if (pageCard) {
-        pageCard.style.transition = '';
-        pageCard.style.transform = 'translateX(0px)';
-        pageCard.style.opacity = '1';
-      }
+      document.getElementById('zoomEdgeLeft').classList.add('hidden');
+      document.getElementById('zoomEdgeRight').classList.add('hidden');
 
       const canvas = document.getElementById('viewerCanvas');
       canvas.style.touchAction = 'none';
@@ -1357,6 +1378,9 @@
 
       const stage = document.getElementById('viewerStage');
       if (stage) stage.classList.add('viewer-draggable');
+
+      document.getElementById('zoomEdgeLeft').classList.remove('hidden');
+      document.getElementById('zoomEdgeRight').classList.remove('hidden');
 
       const canvas = document.getElementById('viewerCanvas');
       if (canvas) {
@@ -2573,7 +2597,8 @@
 
       try {
         if (state.exportFormat === 'pdf') {
-          const JsPDFCtor = await ensureJsPdfLoaded();
+          const JsPDFCtor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+          if (!JsPDFCtor) throw new Error('jsPDF library is not available.');
 
           const compression = turboMode ? 'FAST' : 'MEDIUM';
           const isA4 = state.exportPageFit === 'a4';
@@ -2612,8 +2637,8 @@
             showToast('PDF export cancelled');
           }
         } else {
-          const JSZipLib = await ensureJsZipLoaded();
-          const zip = new JSZipLib();
+          if (!window.JSZip) throw new Error('JSZip library is not available.');
+          const zip = new window.JSZip();
 
           for (let i = 0; i < total; i++) {
             if (state.operationCancelled) break;
@@ -2656,7 +2681,7 @@
     }
 
     // =========================================================================
-    // 13. SWIPE GESTURES, KEYBOARD NAVIGATION, ESCAPE & INITIALIZATION
+    // 13. OUTWARD/INWARD ZOOM, SWIPE GESTURES, KEYBOARD & INITIALIZATION
     // =========================================================================
     let isPageTransitioning = false;
 
@@ -2671,6 +2696,7 @@
       }
 
       isPageTransitioning = true;
+      resetViewerZoom(false);
       const exitX = direction > 0 ? '-105%' : '105%';
       const enterX = direction > 0 ? '42%' : '-42%';
 
@@ -2699,49 +2725,178 @@
       }, 230);
     }
 
+    function initViewerZoomEdges() {
+      const hintEl = document.getElementById('viewerDragHint');
+      const bindEdge = (el, side) => {
+        if (!el) return;
+        let dragging = false;
+        let startX = 0;
+        let startScale = 1;
+
+        el.addEventListener('pointerdown', e => {
+          if (eraserState.active || isPageTransitioning) return;
+          e.preventDefault();
+          e.stopPropagation();
+          dragging = true;
+          startX = e.clientX;
+          startScale = viewerZoomState.scale;
+          el.classList.add('edge-active');
+          try { el.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+
+        el.addEventListener('pointermove', e => {
+          if (!dragging || eraserState.active) return;
+          e.preventDefault();
+          e.stopPropagation();
+
+          const dx = e.clientX - startX;
+          // Outward drag = Zoom In (Left edge dragged left OR Right edge dragged right)
+          // Inward drag  = Zoom Out (Left edge dragged right OR Right edge dragged left)
+          const outwardDelta = side === 'left' ? -dx : dx;
+          const nextScale = startScale + outwardDelta / 120;
+          setViewerZoom(nextScale, false);
+
+          if (hintEl) {
+            const pct = Math.round(viewerZoomState.scale * 100);
+            hintEl.textContent = outwardDelta >= 0 ? `Zoom In • ${pct}%` : `Zoom Out • ${pct}%`;
+            hintEl.classList.remove('hidden');
+          }
+        });
+
+        const endEdge = e => {
+          if (!dragging) return;
+          dragging = false;
+          el.classList.remove('edge-active');
+          try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+          if (hintEl) hintEl.classList.add('hidden');
+        };
+
+        el.addEventListener('pointerup', endEdge);
+        el.addEventListener('pointercancel', endEdge);
+      };
+
+      bindEdge(document.getElementById('zoomEdgeLeft'), 'left');
+      bindEdge(document.getElementById('zoomEdgeRight'), 'right');
+    }
+
     function initViewerGestures() {
       const stage = document.getElementById('viewerStage');
       const pageCard = document.getElementById('viewerPageCard');
       const hintEl = document.getElementById('viewerDragHint');
 
+      // Track multiple pointers for 2-finger outward/inward pinch-to-zoom
+      const activePointers = new Map();
+      let isPinching = false;
+      let startPinchDist = 0;
+      let startPinchScale = 1;
+
       let activePointerId = null;
       let startX = 0;
+      let startY = 0;
+      let startPanX = 0;
+      let startPanY = 0;
       let startTime = 0;
       let currentDx = 0;
       let isDragging = false;
+      let isPanning = false;
+      let lastTapTime = 0;
 
       const hideHint = () => {
         if (hintEl) hintEl.classList.add('hidden');
       };
 
+      const getPinchDistance = () => {
+        const pts = Array.from(activePointers.values());
+        if (pts.length < 2) return 0;
+        return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      };
+
       const springBack = () => {
         hideHint();
-        pageCard.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease';
-        pageCard.style.transform = 'translateX(0px)';
-        pageCard.style.opacity = '1';
-        setTimeout(() => {
-          if (!isDragging) pageCard.style.transition = '';
-        }, 230);
+        applyViewerZoomTransform(true);
       };
 
       stage.addEventListener('pointerdown', e => {
         if (eraserState.active || isPageTransitioning) return;
-        if (e.target.closest('button')) return;
+        if (e.target.closest('button') || e.target.closest('.pdf-zoom-edge')) return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+
+        // 2-finger pinch gesture: drag outward left/right = Zoom In, inward left/right = Zoom Out
+        if (activePointers.size === 2) {
+          isPinching = true;
+          isDragging = false;
+          isPanning = false;
+          stage.classList.remove('is-dragging');
+          startPinchDist = Math.max(10, getPinchDistance());
+          startPinchScale = viewerZoomState.scale;
+          return;
+        }
+
+        if (activePointers.size > 2) return;
+
+        // Single-pointer double-tap / double-click quick zoom toggle
+        const now = performance.now();
+        if (now - lastTapTime < 280) {
+          lastTapTime = 0;
+          if (viewerZoomState.scale > 1.05) resetViewerZoom(true);
+          else setViewerZoom(2.0, true);
+          return;
+        }
+        lastTapTime = now;
 
         activePointerId = e.pointerId;
         startX = e.clientX;
-        startTime = performance.now();
+        startY = e.clientY;
+        startPanX = viewerZoomState.panX;
+        startPanY = viewerZoomState.panY;
+        startTime = now;
         currentDx = 0;
-        isDragging = true;
 
-        stage.classList.add('is-dragging');
-        pageCard.style.transition = 'none';
-        try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+        if (viewerZoomState.scale > 1.01) {
+          isPanning = true;
+          isDragging = false;
+          stage.classList.add('is-dragging');
+        } else {
+          isDragging = true;
+          isPanning = false;
+          stage.classList.add('is-dragging');
+          pageCard.style.transition = 'none';
+        }
       });
 
       stage.addEventListener('pointermove', e => {
-        if (!isDragging || e.pointerId !== activePointerId || eraserState.active) return;
+        if (eraserState.active) return;
+        if (activePointers.has(e.pointerId)) {
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+
+        // Active 2-finger outward/inward pinch zoom
+        if (isPinching && activePointers.size >= 2) {
+          const dist = getPinchDistance();
+          const ratio = dist / startPinchDist;
+          const nextScale = startPinchScale * ratio;
+          setViewerZoom(nextScale, false);
+          if (hintEl) {
+            const pct = Math.round(viewerZoomState.scale * 100);
+            hintEl.textContent = ratio >= 1 ? `Zoom In • ${pct}%` : `Zoom Out • ${pct}%`;
+            hintEl.classList.remove('hidden');
+          }
+          return;
+        }
+
+        // Panning when zoomed in
+        if (isPanning && e.pointerId === activePointerId) {
+          viewerZoomState.panX = startPanX + (e.clientX - startX);
+          viewerZoomState.panY = startPanY + (e.clientY - startY);
+          applyViewerZoomTransform(false);
+          return;
+        }
+
+        // Single-pointer page swipe when at 100% zoom
+        if (!isDragging || e.pointerId !== activePointerId) return;
 
         const rawDx = e.clientX - startX;
         currentDx = rawDx;
@@ -2755,7 +2910,7 @@
           ? 1 - Math.min(0.12, Math.abs(visualDx) / 500)
           : 1 - Math.min(0.35, Math.abs(visualDx) / 550);
 
-        pageCard.style.transform = `translateX(${visualDx}px)`;
+        pageCard.style.transform = `translate3d(${visualDx}px, 0, 0) scale(1)`;
         pageCard.style.opacity = String(opacity);
 
         if (hintEl) {
@@ -2771,12 +2926,30 @@
         }
       });
 
-      const finishDrag = e => {
+      const finishPointer = e => {
+        activePointers.delete(e.pointerId);
+        try { stage.releasePointerCapture(e.pointerId); } catch (_) {}
+
+        if (isPinching) {
+          if (activePointers.size < 2) {
+            isPinching = false;
+            hideHint();
+          }
+          return;
+        }
+
+        if (isPanning && e.pointerId === activePointerId) {
+          isPanning = false;
+          activePointerId = null;
+          stage.classList.remove('is-dragging');
+          applyViewerZoomTransform(true);
+          return;
+        }
+
         if (!isDragging || (activePointerId !== null && e.pointerId !== activePointerId)) return;
 
         isDragging = false;
         stage.classList.remove('is-dragging');
-        try { stage.releasePointerCapture(activePointerId); } catch (_) {}
         activePointerId = null;
         hideHint();
 
@@ -2801,8 +2974,16 @@
         }
       };
 
-      stage.addEventListener('pointerup', finishDrag);
-      stage.addEventListener('pointercancel', finishDrag);
+      stage.addEventListener('pointerup', finishPointer);
+      stage.addEventListener('pointercancel', finishPointer);
+
+      // Smooth mouse wheel / trackpad pinch zoom
+      stage.addEventListener('wheel', e => {
+        if (eraserState.active) return;
+        e.preventDefault();
+        const delta = -e.deltaY * (e.ctrlKey ? 0.01 : 0.0025);
+        setViewerZoom(viewerZoomState.scale + delta, false);
+      }, { passive: false });
     }
 
     function closeTopmostModal() {
@@ -2864,22 +3045,20 @@
         if (!viewerOpen || cropOpen || eraserState.active || tag === 'input' || tag === 'textarea' || tag === 'select') return;
         if (e.key === 'ArrowRight') navigatePage(1);
         if (e.key === 'ArrowLeft') navigatePage(-1);
+        if (e.key === '+' || e.key === '=') setViewerZoom(viewerZoomState.scale + 0.25, true);
+        if (e.key === '-') setViewerZoom(viewerZoomState.scale - 0.25, true);
+        if (e.key === '0') resetViewerZoom(true);
       });
     }
 
-    function initDocuScan() {
+    document.addEventListener('DOMContentLoaded', () => {
       initTheme();
       initCropHandles();
       initEditTextControls();
       initEraserPointerEvents();
+      initViewerZoomEdges();
       initViewerGestures();
       initViewerStageObserver();
       initGlobalListeners();
       updateWorkspaceUI();
-    }
-
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', initDocuScan);
-    } else {
-      initDocuScan();
-    }
+    });
