@@ -51,6 +51,8 @@
       editingTemplatePageId: null,
       cameraStream: null,
       cameraFacing: 'environment',
+      cameraTorchOn: false,
+      cameraGridVisible: true,
       pageNumbers: {
         enabled: false,
         position: 'footer',
@@ -62,14 +64,21 @@
       },
       crop: {
         sourceImg: null,
+        fromCamera: false,
         rotation: 0,
         ratioKey: 'original',
         aspectRatio: null,
-        box: { x: 0, y: 0, w: 1, h: 1 },
+        enhanceMode: 'crystal',
+        corners: {
+          tl: { x: 0, y: 0 },
+          tr: { x: 1, y: 0 },
+          br: { x: 1, y: 1 },
+          bl: { x: 0, y: 1 }
+        },
         activeHandle: null,
         isMovingBox: false,
         moveStartPtr: null,
-        moveStartBox: null,
+        moveStartCorners: null,
         startRect: null
       }
     };
@@ -325,18 +334,59 @@
     }
 
     // =========================================================================
-    // 4. CAMERA MODAL & RENAME MODAL
+    // 4. CAMERA MODAL (FULL MOBILE) & RENAME MODAL
     // =========================================================================
     async function openCameraModal() {
-      document.getElementById('cameraModal').classList.remove('hidden');
+      state.cameraTorchOn = false;
+      const modal = document.getElementById('cameraModal');
+      modal.classList.remove('hidden');
+      syncCameraGridUI();
       await startCameraStream();
+    }
+
+    function syncCameraGridUI() {
+      const overlay = document.getElementById('cameraGridOverlay');
+      const btn = document.getElementById('cameraGridBtn');
+      if (overlay) overlay.classList.toggle('hidden', !state.cameraGridVisible);
+      if (btn) {
+        btn.className = state.cameraGridVisible
+          ? 'px-2.5 py-1.5 rounded-xl bg-indigo-600/25 border border-indigo-500/50 text-indigo-300 text-xs font-semibold transition'
+          : 'px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold transition';
+      }
+    }
+
+    function toggleCameraGrid() {
+      state.cameraGridVisible = !state.cameraGridVisible;
+      syncCameraGridUI();
+    }
+
+    async function toggleCameraTorch() {
+      if (!state.cameraStream) return;
+      const track = state.cameraStream.getVideoTracks()[0];
+      if (!track || typeof track.applyConstraints !== 'function') return;
+      const next = !state.cameraTorchOn;
+      try {
+        await track.applyConstraints({ advanced: [{ torch: next }] });
+        state.cameraTorchOn = next;
+        const btn = document.getElementById('cameraTorchBtn');
+        if (btn) {
+          btn.textContent = next ? 'Flash On' : 'Flash';
+          btn.className = next
+            ? 'px-2.5 py-1.5 rounded-xl bg-amber-500/25 border border-amber-400/60 text-amber-300 text-xs font-semibold transition'
+            : 'px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition';
+        }
+      } catch (_) {
+        showToast('Flash is unavailable on this camera');
+      }
     }
 
     async function startCameraStream() {
       stopCameraStream();
       const video = document.getElementById('cameraVideo');
       const errBox = document.getElementById('cameraErrorBox');
+      const torchBtn = document.getElementById('cameraTorchBtn');
       errBox.classList.add('hidden');
+      if (torchBtn) torchBtn.classList.add('hidden');
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         document.getElementById('cameraErrorMsg').textContent = 'Camera API is not supported in this browser.';
@@ -344,20 +394,55 @@
         return;
       }
 
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: state.cameraFacing, width: { ideal: 1920 }, height: { ideal: 1080 } },
-          audio: false
-        });
-        state.cameraStream = stream;
-        video.srcObject = stream;
-      } catch (_) {
+      const isPortrait = window.innerHeight >= window.innerWidth;
+      const hiW = isPortrait ? 2160 : 3840;
+      const hiH = isPortrait ? 3840 : 2160;
+      const stdW = isPortrait ? 1080 : 1920;
+      const stdH = isPortrait ? 1920 : 1080;
+
+      const attempts = [
+        { video: { facingMode: { ideal: state.cameraFacing }, width: { ideal: hiW }, height: { ideal: hiH } }, audio: false },
+        { video: { facingMode: { ideal: state.cameraFacing }, width: { ideal: stdW }, height: { ideal: stdH } }, audio: false },
+        { video: { facingMode: state.cameraFacing }, audio: false },
+        { video: true, audio: false }
+      ];
+
+      let stream = null;
+      for (const constraints of attempts) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
+          if (stream) break;
+        } catch (_) {}
+      }
+
+      if (!stream) {
         document.getElementById('cameraErrorMsg').textContent = 'Camera access was denied or unavailable.';
         errBox.classList.remove('hidden');
+        return;
+      }
+
+      state.cameraStream = stream;
+      video.srcObject = stream;
+      try { await video.play(); } catch (_) {}
+
+      const track = stream.getVideoTracks()[0];
+      if (track && typeof track.getCapabilities === 'function') {
+        try {
+          const caps = track.getCapabilities();
+          if (caps && caps.torch && torchBtn) {
+            torchBtn.textContent = 'Flash';
+            torchBtn.className = 'px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition';
+            torchBtn.classList.remove('hidden');
+          }
+          if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+            track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+          }
+        } catch (_) {}
       }
     }
 
     function stopCameraStream() {
+      state.cameraTorchOn = false;
       if (state.cameraStream) {
         state.cameraStream.getTracks().forEach(t => t.stop());
         state.cameraStream = null;
@@ -382,25 +467,57 @@
         showToast('Camera is not ready yet');
         return;
       }
-      const c = document.createElement('canvas');
-      c.width = video.videoWidth;
-      c.height = video.videoHeight;
-      c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
-      const dataUrl = c.toDataURL('image/jpeg', 0.92);
-      const thumbSrc = await generateThumbnail(dataUrl);
 
-      state.pages.push({
-        id: 'pg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-        title: `Camera_Scan_${state.pages.length + 1}.jpg`,
-        type: 'camera',
-        baseSrc: dataUrl,
-        thumbSrc,
-        adjustments: createDefaultAdjustments()
-      });
+      const captureBtn = document.getElementById('cameraCaptureBtn');
+      if (captureBtn) captureBtn.disabled = true;
 
-      closeCameraModal();
-      updateWorkspaceUI();
-      showToast('Photo captured!');
+      try {
+        let dataUrl = null;
+        const track = state.cameraStream && state.cameraStream.getVideoTracks()[0];
+
+        // Prefer full-sensor hardware ImageCapture when available, with a quick timeout fallback to live video frame
+        if (track && track.readyState === 'live' && typeof window.ImageCapture === 'function') {
+          try {
+            const ic = new window.ImageCapture(track);
+            const blob = await Promise.race([
+              ic.takePhoto(),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 1400))
+            ]);
+            const bmp = await createImageBitmap(blob);
+            const maxDim = 2800;
+            const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height, 1));
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(bmp.width * scale));
+            c.height = Math.max(1, Math.round(bmp.height * scale));
+            const ctx = c.getContext('2d');
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(bmp, 0, 0, c.width, c.height);
+            try { bmp.close(); } catch (_) {}
+            dataUrl = c.toDataURL('image/jpeg', 0.95);
+          } catch (_) {
+            dataUrl = null;
+          }
+        }
+
+        if (!dataUrl) {
+          const maxDim = 2800;
+          const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight, 1));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(video.videoWidth * scale));
+          c.height = Math.max(1, Math.round(video.videoHeight * scale));
+          const ctx = c.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(video, 0, 0, c.width, c.height);
+          dataUrl = c.toDataURL('image/jpeg', 0.95);
+        }
+
+        closeCameraModal();
+        await openCropModeForCapture(dataUrl);
+      } finally {
+        if (captureBtn) captureBtn.disabled = false;
+      }
     }
 
     function openRenameModal() {
@@ -1857,36 +1974,159 @@
     }
 
     // =========================================================================
-    // 10. INTERACTIVE 8-POINT CROP MODE WITH ASPECT RATIO OPTIONS
+    // 10. FREE-CORNER PERSPECTIVE CROP & CRYSTAL-CLEAR DOCUMENT ENGINE
     // =========================================================================
-    async function openCropMode() {
-      const page = state.pages[state.activePageIndex];
-      if (!page) return;
-      if (eraserState.active) exitEraserMode(false);
-      state.crop.sourceImg = await loadImage(page.baseSrc);
+    function createFullCorners() {
+      return {
+        tl: { x: 0, y: 0 },
+        tr: { x: 1, y: 0 },
+        br: { x: 1, y: 1 },
+        bl: { x: 0, y: 1 }
+      };
+    }
+
+    function cloneCorners(c) {
+      return {
+        tl: { x: c.tl.x, y: c.tl.y },
+        tr: { x: c.tr.x, y: c.tr.y },
+        br: { x: c.br.x, y: c.br.y },
+        bl: { x: c.bl.x, y: c.bl.y }
+      };
+    }
+
+    function cornersFromRect(x, y, w, h) {
+      return {
+        tl: { x, y },
+        tr: { x: x + w, y },
+        br: { x: x + w, y: y + h },
+        bl: { x, y: y + h }
+      };
+    }
+
+    function getCornerBoundingBox(c = state.crop.corners) {
+      const minX = Math.min(c.tl.x, c.tr.x, c.br.x, c.bl.x);
+      const maxX = Math.max(c.tl.x, c.tr.x, c.br.x, c.bl.x);
+      const minY = Math.min(c.tl.y, c.tr.y, c.br.y, c.bl.y);
+      const maxY = Math.max(c.tl.y, c.tr.y, c.br.y, c.bl.y);
+      return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+    }
+
+    function isValidConvexQuad(c) {
+      const pts = [c.tl, c.tr, c.br, c.bl];
+      for (const p of pts) {
+        if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
+        if (p.x < -0.0001 || p.x > 1.0001 || p.y < -0.0001 || p.y > 1.0001) return false;
+      }
+      const cross = (a, b, d) => (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x);
+      for (let i = 0; i < 4; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % 4];
+        const d = pts[(i + 2) % 4];
+        if (cross(a, b, d) <= 0.008) return false;
+        if (Math.hypot(b.x - a.x, b.y - a.y) < 0.08) return false;
+      }
+      return true;
+    }
+
+    function pointInQuad(px, py, c = state.crop.corners) {
+      const pts = [c.tl, c.tr, c.br, c.bl];
+      for (let i = 0; i < 4; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % 4];
+        const cr = (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x);
+        if (cr < 0) return false;
+      }
+      return true;
+    }
+
+    async function initCropSession(src, fromCamera, defaultEnhance, autoDetectOnOpen) {
+      state.crop.sourceImg = await loadImage(src);
+      state.crop.fromCamera = fromCamera;
       state.crop.rotation = 0;
       state.crop.ratioKey = 'original';
       state.crop.aspectRatio = null;
-      state.crop.box = { x: 0, y: 0, w: 1, h: 1 };
+      state.crop.enhanceMode = defaultEnhance;
+      state.crop.corners = createFullCorners();
+
+      const backLbl = document.getElementById('cropBackLabel');
+      const titleEl = document.getElementById('cropViewTitle');
+      if (backLbl) backLbl.textContent = fromCamera ? 'Retake' : 'Back';
+      if (titleEl) titleEl.textContent = fromCamera ? 'Adjust Corners' : 'Crop & Enhance';
+
       document.getElementById('cropView').classList.remove('hidden');
       syncViewerFilterTemplatesVisibility();
       renderCropCanvas();
       syncCropRatioButtons();
+      syncCropEnhanceButtons();
+
+      if (autoDetectOnOpen) {
+        autoDetectDocumentQuad(false);
+      }
+      fitCropCanvasToStage();
       updateCropOverlayUI();
+    }
+
+    async function openCropModeForCapture(dataUrl) {
+      if (eraserState.active) exitEraserMode(false);
+      await initCropSession(dataUrl, true, 'crystal', true);
+    }
+
+    async function openCropMode() {
+      const page = state.pages[state.activePageIndex];
+      if (!page) return;
+      if (eraserState.active) exitEraserMode(false);
+      const defaultEnhance = (!page.cropEnhanced && (page.type === 'camera' || page.type === 'image'))
+        ? 'crystal'
+        : 'original';
+      await initCropSession(page.baseSrc, false, defaultEnhance, false);
     }
 
     function closeCropMode() {
       document.getElementById('cropView').classList.add('hidden');
+      hideCropLoupe();
+      state.crop.fromCamera = false;
       syncViewerFilterTemplatesVisibility();
+    }
+
+    async function handleCropBack() {
+      const wasCamera = state.crop.fromCamera;
+      closeCropMode();
+      if (wasCamera) {
+        await openCameraModal();
+      }
+    }
+
+    function setCropEnhanceMode(mode) {
+      if (!['crystal', 'original', 'magic', 'bw'].includes(mode)) mode = 'crystal';
+      state.crop.enhanceMode = mode;
+      syncCropEnhanceButtons();
+    }
+
+    function syncCropEnhanceButtons() {
+      document.querySelectorAll('.crop-enhance-btn').forEach(btn => {
+        const active = btn.dataset.enhance === state.crop.enhanceMode;
+        btn.className = active
+          ? 'crop-enhance-btn shrink-0 px-3 py-1 rounded-xl bg-emerald-600 text-white border border-emerald-500 text-xs font-bold transition'
+          : 'crop-enhance-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition';
+      });
     }
 
     function syncCropRatioButtons() {
       document.querySelectorAll('.crop-ratio-btn').forEach(btn => {
         const active = btn.dataset.ratio === state.crop.ratioKey;
         btn.className = active
-          ? 'crop-ratio-btn shrink-0 px-3 py-1.5 rounded-xl bg-indigo-600 text-white border border-indigo-500 text-xs font-bold transition'
-          : 'crop-ratio-btn shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition';
+          ? 'crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-indigo-600 text-white border border-indigo-500 text-xs font-bold transition'
+          : 'crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition';
       });
+    }
+
+    function resetCropCorners() {
+      state.crop.ratioKey = 'original';
+      state.crop.aspectRatio = null;
+      state.crop.corners = createFullCorners();
+      syncCropRatioButtons();
+      updateCropOverlayUI();
+      showToast('Full image corners restored');
     }
 
     function getNormalizedAspectRatio() {
@@ -1918,12 +2158,9 @@
           h = w / normRatio;
         }
       }
-      state.crop.box = {
-        x: Math.max(0, (1 - w) / 2),
-        y: Math.max(0, (1 - h) / 2),
-        w: Math.min(1, w),
-        h: Math.min(1, h)
-      };
+      const x = Math.max(0, (1 - w) / 2);
+      const y = Math.max(0, (1 - h) / 2);
+      state.crop.corners = cornersFromRect(x, y, Math.min(1, w), Math.min(1, h));
       updateCropOverlayUI();
     }
 
@@ -1935,10 +2172,9 @@
 
       if (key === 'original') {
         if (forceDetect) {
-          autoDetectCropBox();
-          showToast('Auto-detected page borders');
+          autoDetectDocumentQuad(true);
         } else {
-          state.crop.box = { x: 0, y: 0, w: 1, h: 1 };
+          state.crop.corners = createFullCorners();
           updateCropOverlayUI();
         }
       } else {
@@ -1951,236 +2187,685 @@
       if (!img) return;
       const deg = ((state.crop.rotation % 360) + 360) % 360;
       const swap = deg === 90 || deg === 270;
+      const rawW = swap ? img.naturalHeight : img.naturalWidth;
+      const rawH = swap ? img.naturalWidth : img.naturalHeight;
+      const maxWorkingDim = 3000;
+      const scale = Math.min(1, maxWorkingDim / Math.max(rawW, rawH, 1));
       const c = document.getElementById('cropCanvas');
-      c.width = swap ? img.naturalHeight : img.naturalWidth;
-      c.height = swap ? img.naturalWidth : img.naturalHeight;
+      c.width = Math.max(1, Math.round(rawW * scale));
+      c.height = Math.max(1, Math.round(rawH * scale));
       const ctx = c.getContext('2d');
       ctx.save();
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, c.width, c.height);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.translate(c.width / 2, c.height / 2);
       ctx.rotate((deg * Math.PI) / 180);
-      ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+      const drawW = img.naturalWidth * scale;
+      const drawH = img.naturalHeight * scale;
+      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
       ctx.restore();
+      fitCropCanvasToStage();
+      updateCropOverlayUI();
+    }
+
+    function fitCropCanvasToStage() {
+      const view = document.getElementById('cropView');
+      if (!view || view.classList.contains('hidden')) return;
+      const stage = document.getElementById('cropStage');
+      const canvas = document.getElementById('cropCanvas');
+      if (!stage || !canvas || !canvas.width || !canvas.height) return;
+
+      const styles = window.getComputedStyle(stage);
+      const padX = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
+      const padY = (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0);
+      const availW = Math.max(80, stage.clientWidth - padX);
+      const availH = Math.max(80, stage.clientHeight - padY);
+      const scale = Math.min(availW / canvas.width, availH / canvas.height);
+
+      canvas.style.width = `${Math.max(40, Math.floor(canvas.width * scale))}px`;
+      canvas.style.height = `${Math.max(40, Math.floor(canvas.height * scale))}px`;
       updateCropOverlayUI();
     }
 
     function rotateCropCanvas(deltaDeg) {
+      const prev = cloneCorners(state.crop.corners);
       state.crop.rotation = (state.crop.rotation + deltaDeg + 360) % 360;
       renderCropCanvas();
+
       if (state.crop.aspectRatio) {
         applyAspectRatioBox(state.crop.aspectRatio);
-      } else {
-        state.crop.box = { x: 0, y: 0, w: 1, h: 1 };
-        updateCropOverlayUI();
+        return;
       }
-    }
 
-    function autoDetectCropBox() {
-      const c = document.getElementById('cropCanvas');
-      if (!c || !c.width || !c.height) return;
-      try {
-        const sample = document.createElement('canvas');
-        const sw = 120;
-        const sh = Math.max(40, Math.round((c.height / c.width) * sw));
-        sample.width = sw;
-        sample.height = sh;
-        const sctx = sample.getContext('2d', { willReadFrequently: true });
-        sctx.drawImage(c, 0, 0, sw, sh);
-        const data = sctx.getImageData(0, 0, sw, sh).data;
-
-        const lum = (x, y) => {
-          const i = (y * sw + x) * 4;
-          return 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      const normDelta = ((deltaDeg % 360) + 360) % 360;
+      if (normDelta === 90) {
+        state.crop.corners = {
+          tl: { x: 1 - prev.bl.y, y: prev.bl.x },
+          tr: { x: 1 - prev.tl.y, y: prev.tl.x },
+          br: { x: 1 - prev.tr.y, y: prev.tr.x },
+          bl: { x: 1 - prev.br.y, y: prev.br.x }
         };
-        const cornerAvg = (lum(0, 0) + lum(sw - 1, 0) + lum(0, sh - 1) + lum(sw - 1, sh - 1)) / 4;
-        let minX = sw, minY = sh, maxX = 0, maxY = 0;
-
-        for (let y = 1; y < sh - 1; y++) {
-          for (let x = 1; x < sw - 1; x++) {
-            if (Math.abs(lum(x, y) - cornerAvg) > 22) {
-              if (x < minX) minX = x;
-              if (x > maxX) maxX = x;
-              if (y < minY) minY = y;
-              if (y > maxY) maxY = y;
-            }
-          }
-        }
-
-        const bw = (maxX - minX) / sw;
-        const bh = (maxY - minY) / sh;
-        if (bw > 0.35 && bh > 0.35 && bw < 0.98 && bh < 0.98) {
-          state.crop.box = {
-            x: Math.max(0.01, minX / sw),
-            y: Math.max(0.01, minY / sh),
-            w: Math.min(0.98, bw),
-            h: Math.min(0.98, bh)
-          };
-        } else {
-          state.crop.box = { x: 0, y: 0, w: 1, h: 1 };
-        }
-      } catch (_) {
-        state.crop.box = { x: 0, y: 0, w: 1, h: 1 };
+      } else if (normDelta === 270) {
+        state.crop.corners = {
+          tl: { x: prev.tr.y, y: 1 - prev.tr.x },
+          tr: { x: prev.br.y, y: 1 - prev.br.x },
+          br: { x: prev.bl.y, y: 1 - prev.bl.x },
+          bl: { x: prev.tl.y, y: 1 - prev.tl.x }
+        };
+      } else {
+        state.crop.corners = createFullCorners();
+      }
+      if (!isValidConvexQuad(state.crop.corners)) {
+        state.crop.corners = createFullCorners();
       }
       updateCropOverlayUI();
     }
 
-    function updateCropOverlayUI() {
-      const b = state.crop.box;
-      const boxEl = document.getElementById('cropSelectionBox');
-      boxEl.style.left = `${b.x * 100}%`;
-      boxEl.style.top = `${b.y * 100}%`;
-      boxEl.style.width = `${b.w * 100}%`;
-      boxEl.style.height = `${b.h * 100}%`;
+    function fitLineRansac(pts, horizontal) {
+      if (!pts || pts.length < 10) return null;
+      let bestInliers = [];
+      const n = pts.length;
+      const step = Math.max(1, Math.floor(n / 18));
 
-      const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-      const r = b.x + b.w, bt = b.y + b.h;
-      const coords = {
-        nw: [b.x, b.y], n: [cx, b.y], ne: [r, b.y],
-        e: [r, cy], se: [r, bt], s: [cx, bt],
-        sw: [b.x, bt], w: [b.x, cy]
+      for (let i = 0; i < n; i += step) {
+        for (let j = i + Math.max(2, Math.floor(n / 6)); j < n; j += step) {
+          const p1 = pts[i], p2 = pts[j];
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+          const len = Math.hypot(dx, dy);
+          if (len < 12) continue;
+
+          if (horizontal) {
+            if (Math.abs(dx) < 1e-3 || Math.abs(dy / dx) > 0.65) continue;
+          } else {
+            if (Math.abs(dy) < 1e-3 || Math.abs(dx / dy) > 0.65) continue;
+          }
+
+          const nx = -dy / len;
+          const ny = dx / len;
+          const c = -(nx * p1.x + ny * p1.y);
+          const inliers = [];
+          for (let k = 0; k < n; k++) {
+            const dist = Math.abs(nx * pts[k].x + ny * pts[k].y + c);
+            if (dist <= 2.6) inliers.push(pts[k]);
+          }
+          if (inliers.length > bestInliers.length) {
+            bestInliers = inliers;
+          }
+        }
+      }
+
+      if (bestInliers.length < Math.max(8, Math.floor(n * 0.35))) return null;
+
+      // Least-squares fit over best inliers (y = m*x + b if horizontal, x = m*y + b if vertical)
+      let s1 = 0, s2 = 0, s11 = 0, s12 = 0;
+      const mCount = bestInliers.length;
+      for (const p of bestInliers) {
+        const u = horizontal ? p.x : p.y;
+        const v = horizontal ? p.y : p.x;
+        s1 += u;
+        s2 += v;
+        s11 += u * u;
+        s12 += u * v;
+      }
+      const denom = mCount * s11 - s1 * s1;
+      if (Math.abs(denom) < 1e-6) return null;
+      const slope = (mCount * s12 - s1 * s2) / denom;
+      const intercept = (s2 - slope * s1) / mCount;
+      if (Math.abs(slope) > 0.65) return null;
+
+      return horizontal
+        ? { a: slope, b: -1, c: intercept }
+        : { a: -1, b: slope, c: intercept };
+    }
+
+    function intersectLines(L1, L2) {
+      if (!L1 || !L2) return null;
+      const det = L1.a * L2.b - L2.a * L1.b;
+      if (Math.abs(det) < 1e-6) return null;
+      return {
+        x: (L1.b * L2.c - L2.b * L1.c) / det,
+        y: (L2.a * L1.c - L1.a * L2.c) / det
       };
+    }
+
+    function autoDetectDocumentQuad(showFeedback = true) {
+      const c = document.getElementById('cropCanvas');
+      if (!c || !c.width || !c.height) return false;
+      let detected = null;
+
+      try {
+        const sw = 180;
+        const sh = Math.max(60, Math.round((c.height / c.width) * sw));
+        const sample = document.createElement('canvas');
+        sample.width = sw;
+        sample.height = sh;
+        const sctx = sample.getContext('2d', { willReadFrequently: true });
+        sctx.drawImage(c, 0, 0, sw, sh);
+        const rgba = sctx.getImageData(0, 0, sw, sh).data;
+
+        const lum = new Float32Array(sw * sh);
+        for (let i = 0; i < sw * sh; i++) {
+          const idx = i * 4;
+          lum[i] = 0.299 * rgba[idx] + 0.587 * rgba[idx + 1] + 0.114 * rgba[idx + 2];
+        }
+
+        // Light 3x3 smoothing to suppress paper text noise
+        const smooth = new Float32Array(sw * sh);
+        for (let y = 0; y < sh; y++) {
+          for (let x = 0; x < sw; x++) {
+            const x0 = Math.max(0, x - 1), x1 = Math.min(sw - 1, x + 1);
+            const y0 = Math.max(0, y - 1), y1 = Math.min(sh - 1, y + 1);
+            const val = (
+              lum[y0 * sw + x0] + 2 * lum[y0 * sw + x] + lum[y0 * sw + x1] +
+              2 * lum[y * sw + x0] + 4 * lum[y * sw + x] + 2 * lum[y * sw + x1] +
+              lum[y1 * sw + x0] + 2 * lum[y1 * sw + x] + lum[y1 * sw + x1]
+            ) / 16;
+            smooth[y * sw + x] = val;
+          }
+        }
+
+        const grad = new Float32Array(sw * sh);
+        for (let y = 1; y < sh - 1; y++) {
+          for (let x = 1; x < sw - 1; x++) {
+            const gx = smooth[y * sw + (x + 1)] - smooth[y * sw + (x - 1)];
+            const gy = smooth[(y + 1) * sw + x] - smooth[(y - 1) * sw + x];
+            grad[y * sw + x] = Math.hypot(gx, gy);
+          }
+        }
+
+        const topPts = [], botPts = [], leftPts = [], rightPts = [];
+        const xStart = Math.floor(sw * 0.14), xEnd = Math.ceil(sw * 0.86);
+        const yStart = Math.floor(sh * 0.14), yEnd = Math.ceil(sh * 0.86);
+        const maxScanY = Math.floor(sh * 0.45);
+        const maxScanX = Math.floor(sw * 0.45);
+
+        for (let x = xStart; x <= xEnd; x += 2) {
+          let bestTopY = -1, bestTopScore = 18;
+          for (let y = 3; y < maxScanY; y++) {
+            const g = grad[y * sw + x];
+            const stepDiff = Math.abs(smooth[Math.min(sh - 1, y + 3) * sw + x] - smooth[Math.max(0, y - 3) * sw + x]);
+            if (g > bestTopScore && stepDiff > 16) {
+              bestTopScore = g;
+              bestTopY = y;
+              if (g > 38) break;
+            }
+          }
+          if (bestTopY > 2) topPts.push({ x, y: bestTopY });
+
+          let bestBotY = -1, bestBotScore = 18;
+          for (let y = sh - 4; y > sh - maxScanY; y--) {
+            const g = grad[y * sw + x];
+            const stepDiff = Math.abs(smooth[Math.min(sh - 1, y + 3) * sw + x] - smooth[Math.max(0, y - 3) * sw + x]);
+            if (g > bestBotScore && stepDiff > 16) {
+              bestBotScore = g;
+              bestBotY = y;
+              if (g > 38) break;
+            }
+          }
+          if (bestBotY > 0) botPts.push({ x, y: bestBotY });
+        }
+
+        for (let y = yStart; y <= yEnd; y += 2) {
+          let bestLeftX = -1, bestLeftScore = 18;
+          for (let x = 3; x < maxScanX; x++) {
+            const g = grad[y * sw + x];
+            const stepDiff = Math.abs(smooth[y * sw + Math.min(sw - 1, x + 3)] - smooth[y * sw + Math.max(0, x - 3)]);
+            if (g > bestLeftScore && stepDiff > 16) {
+              bestLeftScore = g;
+              bestLeftX = x;
+              if (g > 38) break;
+            }
+          }
+          if (bestLeftX > 2) leftPts.push({ x: bestLeftX, y });
+
+          let bestRightX = -1, bestRightScore = 18;
+          for (let x = sw - 4; x > sw - maxScanX; x--) {
+            const g = grad[y * sw + x];
+            const stepDiff = Math.abs(smooth[y * sw + Math.min(sw - 1, x + 3)] - smooth[y * sw + Math.max(0, x - 3)]);
+            if (g > bestRightScore && stepDiff > 16) {
+              bestRightScore = g;
+              bestRightX = x;
+              if (g > 38) break;
+            }
+          }
+          if (bestRightX > 0) rightPts.push({ x: bestRightX, y });
+        }
+
+        const Ltop = fitLineRansac(topPts, true);
+        const Lbot = fitLineRansac(botPts, true);
+        const Lleft = fitLineRansac(leftPts, false);
+        const Lright = fitLineRansac(rightPts, false);
+
+        if (Ltop && Lbot && Lleft && Lright) {
+          const tlPx = intersectLines(Ltop, Lleft);
+          const trPx = intersectLines(Ltop, Lright);
+          const brPx = intersectLines(Lbot, Lright);
+          const blPx = intersectLines(Lbot, Lleft);
+          if (tlPx && trPx && brPx && blPx) {
+            const clamp01 = v => Math.min(1, Math.max(0, v));
+            const cand = {
+              tl: { x: clamp01(tlPx.x / sw), y: clamp01(tlPx.y / sh) },
+              tr: { x: clamp01(trPx.x / sw), y: clamp01(trPx.y / sh) },
+              br: { x: clamp01(brPx.x / sw), y: clamp01(brPx.y / sh) },
+              bl: { x: clamp01(blPx.x / sw), y: clamp01(blPx.y / sh) }
+            };
+            const area = 0.5 * Math.abs(
+              (cand.tl.x * cand.tr.y - cand.tr.x * cand.tl.y) +
+              (cand.tr.x * cand.br.y - cand.br.x * cand.tr.y) +
+              (cand.br.x * cand.bl.y - cand.bl.x * cand.br.y) +
+              (cand.bl.x * cand.tl.y - cand.tl.x * cand.bl.y)
+            );
+            if (area > 0.16 && area < 0.96 && isValidConvexQuad(cand)) {
+              detected = cand;
+            }
+          }
+        }
+
+        // Secondary fallback for solid uniform border scans
+        if (!detected) {
+          const cornerAvg = (lum[0] + lum[sw - 1] + lum[(sh - 1) * sw] + lum[sh * sw - 1]) / 4;
+          let minX = sw, minY = sh, maxX = 0, maxY = 0;
+          for (let y = 1; y < sh - 1; y++) {
+            for (let x = 1; x < sw - 1; x++) {
+              if (Math.abs(lum[y * sw + x] - cornerAvg) > 22) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+              }
+            }
+          }
+          const bw = (maxX - minX) / sw;
+          const bh = (maxY - minY) / sh;
+          if (bw > 0.35 && bh > 0.35 && bw < 0.97 && bh < 0.97) {
+            const cand = cornersFromRect(
+              Math.max(0.01, minX / sw),
+              Math.max(0.01, minY / sh),
+              Math.min(0.98, bw),
+              Math.min(0.98, bh)
+            );
+            if (isValidConvexQuad(cand)) detected = cand;
+          }
+        }
+      } catch (_) {}
+
+      if (detected) {
+        state.crop.corners = detected;
+        updateCropOverlayUI();
+        if (showFeedback) showToast('Document corners auto-detected');
+        return true;
+      }
+
+      if (showFeedback) {
+        state.crop.corners = createFullCorners();
+        updateCropOverlayUI();
+        showToast('No inner border detected — drag corners freely');
+      }
+      return false;
+    }
+
+    function updateCropOverlayUI() {
+      const c = state.crop.corners;
+      const toSvg = p => `${(p.x * 1000).toFixed(2)},${(p.y * 1000).toFixed(2)}`;
+      const polyStr = `${toSvg(c.tl)} ${toSvg(c.tr)} ${toSvg(c.br)} ${toSvg(c.bl)}`;
+
+      const maskPath = document.getElementById('cropMaskPath');
+      const quadFill = document.getElementById('cropQuadFill');
+      const quadOutline = document.getElementById('cropQuadOutline');
+      if (maskPath) {
+        const x0 = (c.tl.x * 1000).toFixed(2), y0 = (c.tl.y * 1000).toFixed(2);
+        const x1 = (c.tr.x * 1000).toFixed(2), y1 = (c.tr.y * 1000).toFixed(2);
+        const x2 = (c.br.x * 1000).toFixed(2), y2 = (c.br.y * 1000).toFixed(2);
+        const x3 = (c.bl.x * 1000).toFixed(2), y3 = (c.bl.y * 1000).toFixed(2);
+        maskPath.setAttribute('d', `M0,0 H1000 V1000 H0 Z M${x0},${y0} L${x1},${y1} L${x2},${y2} L${x3},${y3} Z`);
+      }
+      if (quadFill) quadFill.setAttribute('points', polyStr);
+      if (quadOutline) quadOutline.setAttribute('points', polyStr);
+
+      const lerpPt = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      const setLine = (id, p1, p2) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.setAttribute('x1', (p1.x * 1000).toFixed(2));
+        el.setAttribute('y1', (p1.y * 1000).toFixed(2));
+        el.setAttribute('x2', (p2.x * 1000).toFixed(2));
+        el.setAttribute('y2', (p2.y * 1000).toFixed(2));
+      };
+      setLine('cropGridH1', lerpPt(c.tl, c.bl, 1 / 3), lerpPt(c.tr, c.br, 1 / 3));
+      setLine('cropGridH2', lerpPt(c.tl, c.bl, 2 / 3), lerpPt(c.tr, c.br, 2 / 3));
+      setLine('cropGridV1', lerpPt(c.tl, c.tr, 1 / 3), lerpPt(c.bl, c.br, 1 / 3));
+      setLine('cropGridV2', lerpPt(c.tl, c.tr, 2 / 3), lerpPt(c.bl, c.br, 2 / 3));
+
+      const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+      const handleCoords = {
+        tl: c.tl,
+        t: mid(c.tl, c.tr),
+        tr: c.tr,
+        r: mid(c.tr, c.br),
+        br: c.br,
+        b: mid(c.br, c.bl),
+        bl: c.bl,
+        l: mid(c.bl, c.tl)
+      };
+
       document.querySelectorAll('.crop-handle').forEach(el => {
-        const pt = coords[el.dataset.handle];
+        const pt = handleCoords[el.dataset.handle];
         if (pt) {
-          el.style.left = `${pt[0] * 100}%`;
-          el.style.top = `${pt[1] * 100}%`;
+          el.style.left = `${pt.x * 100}%`;
+          el.style.top = `${pt.y * 100}%`;
         }
       });
     }
 
+    function updateCropLoupe(normPt, clientX) {
+      const loupe = document.getElementById('cropLoupe');
+      const src = document.getElementById('cropCanvas');
+      const stage = document.getElementById('cropStage');
+      if (!loupe || !src || !stage || !src.width || !src.height) return;
+
+      const stageRect = stage.getBoundingClientRect();
+      const loupeSize = loupe.offsetWidth || 112;
+      const placeRight = clientX < stageRect.left + stageRect.width / 2;
+      loupe.style.top = `${Math.round(stageRect.top + 12)}px`;
+      loupe.style.left = placeRight
+        ? `${Math.round(stageRect.right - loupeSize - 12)}px`
+        : `${Math.round(stageRect.left + 12)}px`;
+      loupe.classList.remove('hidden');
+
+      const lw = loupe.width;
+      const lh = loupe.height;
+      const lctx = loupe.getContext('2d');
+      lctx.fillStyle = '#0f172a';
+      lctx.fillRect(0, 0, lw, lh);
+
+      const sampleSpan = Math.max(48, Math.round(Math.min(src.width, src.height) * 0.14));
+      const cx = normPt.x * src.width;
+      const cy = normPt.y * src.height;
+      const sx = cx - sampleSpan / 2;
+      const sy = cy - sampleSpan / 2;
+      lctx.imageSmoothingEnabled = true;
+      lctx.imageSmoothingQuality = 'high';
+      lctx.drawImage(src, sx, sy, sampleSpan, sampleSpan, 0, 0, lw, lh);
+
+      // Precision crosshair
+      lctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+      lctx.lineWidth = 2;
+      lctx.beginPath();
+      lctx.moveTo(lw / 2 - 14, lh / 2);
+      lctx.lineTo(lw / 2 + 14, lh / 2);
+      lctx.moveTo(lw / 2, lh / 2 - 14);
+      lctx.lineTo(lw / 2, lh / 2 + 14);
+      lctx.stroke();
+
+      lctx.fillStyle = '#ffffff';
+      lctx.beginPath();
+      lctx.arc(lw / 2, lh / 2, 3, 0, Math.PI * 2);
+      lctx.fill();
+    }
+
+    function hideCropLoupe() {
+      const loupe = document.getElementById('cropLoupe');
+      if (loupe) loupe.classList.add('hidden');
+    }
+
+    function moveCornerSafely(key, nx, ny) {
+      const clampedX = Math.min(1, Math.max(0, nx));
+      const clampedY = Math.min(1, Math.max(0, ny));
+      const old = state.crop.corners[key];
+
+      const test = candidate => {
+        const next = cloneCorners(state.crop.corners);
+        next[key] = candidate;
+        return isValidConvexQuad(next) ? next : null;
+      };
+
+      let valid = test({ x: clampedX, y: clampedY });
+      if (valid) { state.crop.corners = valid; return; }
+
+      valid = test({ x: clampedX, y: old.y });
+      if (valid) { state.crop.corners = valid; return; }
+
+      valid = test({ x: old.x, y: clampedY });
+      if (valid) { state.crop.corners = valid; return; }
+
+      let lo = 0, hi = 1, best = null;
+      for (let i = 0; i < 8; i++) {
+        const midT = (lo + hi) / 2;
+        const cand = test({
+          x: old.x + (clampedX - old.x) * midT,
+          y: old.y + (clampedY - old.y) * midT
+        });
+        if (cand) { best = cand; lo = midT; }
+        else { hi = midT; }
+      }
+      if (best) state.crop.corners = best;
+    }
+
+    function moveEdgeSafely(edgeKey, dx, dy) {
+      const base = state.crop.moveStartCorners;
+      if (!base) return;
+      const pairMap = { t: ['tl', 'tr'], r: ['tr', 'br'], b: ['br', 'bl'], l: ['bl', 'tl'] };
+      const pair = pairMap[edgeKey];
+      if (!pair) return;
+
+      const tryScale = t => {
+        const next = cloneCorners(base);
+        for (const k of pair) {
+          next[k] = {
+            x: Math.min(1, Math.max(0, base[k].x + dx * t)),
+            y: Math.min(1, Math.max(0, base[k].y + dy * t))
+          };
+        }
+        return isValidConvexQuad(next) ? next : null;
+      };
+
+      let valid = tryScale(1);
+      if (valid) { state.crop.corners = valid; return; }
+
+      let lo = 0, hi = 1, best = null;
+      for (let i = 0; i < 8; i++) {
+        const m = (lo + hi) / 2;
+        const cand = tryScale(m);
+        if (cand) { best = cand; lo = m; }
+        else { hi = m; }
+      }
+      if (best) state.crop.corners = best;
+    }
+
     function initCropHandles() {
-      // 1. Drag inside the crop selection box to reposition cleanly
-      const boxEl = document.getElementById('cropSelectionBox');
-      boxEl.addEventListener('pointerdown', e => {
+      const stage = document.getElementById('cropStage');
+      if (stage && typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(() => fitCropCanvasToStage());
+        ro.observe(stage);
+      }
+      window.addEventListener('resize', fitCropCanvasToStage);
+
+      const overlaySvg = document.getElementById('cropOverlaySvg');
+
+      const startBoxMove = e => {
         e.preventDefault();
-        boxEl.setPointerCapture(e.pointerId);
+        try { overlaySvg.setPointerCapture(e.pointerId); } catch (_) {}
         state.crop.isMovingBox = true;
+        state.crop.activeHandle = null;
         state.crop.startRect = document.getElementById('cropCanvas').getBoundingClientRect();
         state.crop.moveStartPtr = { x: e.clientX, y: e.clientY };
-        state.crop.moveStartBox = { ...state.crop.box };
-      });
+        state.crop.moveStartCorners = cloneCorners(state.crop.corners);
+      };
 
-      boxEl.addEventListener('pointermove', e => {
-        if (!state.crop.isMovingBox) return;
+      // Mobile-friendly proximity grab: corners get priority before whole-quad move
+      if (overlaySvg) {
+        overlaySvg.addEventListener('pointerdown', e => {
+          if (state.crop.activeHandle || state.crop.isMovingBox) return;
+          const rect = document.getElementById('cropCanvas').getBoundingClientRect();
+          if (!rect || !rect.width || !rect.height) return;
+          const nx = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+          const ny = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+
+          const c = state.crop.corners;
+          let bestKey = null, bestPxDist = 32;
+          for (const k of ['tl', 'tr', 'br', 'bl']) {
+            const pxDist = Math.hypot((c[k].x - nx) * rect.width, (c[k].y - ny) * rect.height);
+            if (pxDist < bestPxDist) {
+              bestPxDist = pxDist;
+              bestKey = k;
+            }
+          }
+          if (bestKey) {
+            e.preventDefault();
+            try { overlaySvg.setPointerCapture(e.pointerId); } catch (_) {}
+            state.crop.activeHandle = bestKey;
+            state.crop.startRect = rect;
+            state.crop.moveStartPtr = { x: e.clientX, y: e.clientY };
+            state.crop.moveStartCorners = cloneCorners(state.crop.corners);
+            updateCropLoupe(state.crop.corners[bestKey], e.clientX);
+          } else if (pointInQuad(nx, ny)) {
+            startBoxMove(e);
+          }
+        });
+
+        overlaySvg.addEventListener('pointermove', e => {
+          if (state.crop.isMovingBox) {
+            const rect = state.crop.startRect;
+            if (!rect || !rect.width || !rect.height) return;
+            const sc = state.crop.moveStartCorners;
+            const bb = getCornerBoundingBox(sc);
+            let dx = (e.clientX - state.crop.moveStartPtr.x) / rect.width;
+            let dy = (e.clientY - state.crop.moveStartPtr.y) / rect.height;
+            dx = Math.max(-bb.x, Math.min(1 - (bb.x + bb.w), dx));
+            dy = Math.max(-bb.y, Math.min(1 - (bb.y + bb.h), dy));
+            state.crop.corners = {
+              tl: { x: sc.tl.x + dx, y: sc.tl.y + dy },
+              tr: { x: sc.tr.x + dx, y: sc.tr.y + dy },
+              br: { x: sc.br.x + dx, y: sc.br.y + dy },
+              bl: { x: sc.bl.x + dx, y: sc.bl.y + dy }
+            };
+            updateCropOverlayUI();
+          } else if (state.crop.activeHandle) {
+            applyHandlePointerMove(e, state.crop.activeHandle);
+          }
+        });
+
+        const endOverlayDrag = e => {
+          if (state.crop.isMovingBox) {
+            state.crop.isMovingBox = false;
+          }
+          if (state.crop.activeHandle) {
+            state.crop.activeHandle = null;
+            hideCropLoupe();
+          }
+          try { overlaySvg.releasePointerCapture(e.pointerId); } catch (_) {}
+        };
+        overlaySvg.addEventListener('pointerup', endOverlayDrag);
+        overlaySvg.addEventListener('pointercancel', endOverlayDrag);
+      }
+
+      function applyHandlePointerMove(e, h) {
         const rect = state.crop.startRect;
         if (!rect || !rect.width || !rect.height) return;
-        const dx = (e.clientX - state.crop.moveStartPtr.x) / rect.width;
-        const dy = (e.clientY - state.crop.moveStartPtr.y) / rect.height;
-        const sb = state.crop.moveStartBox;
-        state.crop.box = {
-          x: Math.max(0, Math.min(1 - sb.w, sb.x + dx)),
-          y: Math.max(0, Math.min(1 - sb.h, sb.y + dy)),
-          w: sb.w,
-          h: sb.h
-        };
+
+        const nx = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+        const ny = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+        const normRatio = getNormalizedAspectRatio();
+
+        if (!normRatio) {
+          if (h === 'tl' || h === 'tr' || h === 'br' || h === 'bl') {
+            moveCornerSafely(h, nx, ny);
+            updateCropLoupe(state.crop.corners[h], e.clientX);
+          } else {
+            const dx = (e.clientX - state.crop.moveStartPtr.x) / rect.width;
+            const dy = (e.clientY - state.crop.moveStartPtr.y) / rect.height;
+            moveEdgeSafely(h, dx, dy);
+          }
+          updateCropOverlayUI();
+          return;
+        }
+
+        // Aspect-ratio locked rectangle mode
+        const minSize = 0.10;
+        const b = getCornerBoundingBox(state.crop.corners);
+        let left = b.x, top = b.y, right = b.x + b.w, bottom = b.y + b.h;
+        const minW = Math.max(minSize, minSize * normRatio);
+        const minH = minW / normRatio;
+
+        if (h.length === 2) {
+          const isW = h.includes('l');
+          const isN = h.includes('t');
+          const anchorX = isW ? right : left;
+          const anchorY = isN ? bottom : top;
+          const maxW = isW ? anchorX : (1 - anchorX);
+          const maxH = isN ? anchorY : (1 - anchorY);
+
+          let desiredW = Math.abs(nx - anchorX);
+          let desiredH = desiredW / normRatio;
+          if (desiredW < minW) { desiredW = minW; desiredH = minH; }
+          if (desiredW > maxW) { desiredW = maxW; desiredH = desiredW / normRatio; }
+          if (desiredH > maxH) { desiredH = maxH; desiredW = desiredH * normRatio; }
+
+          left = isW ? anchorX - desiredW : anchorX;
+          top = isN ? anchorY - desiredH : anchorY;
+          state.crop.corners = cornersFromRect(Math.max(0, left), Math.max(0, top), Math.min(1, desiredW), Math.min(1, desiredH));
+          updateCropLoupe(state.crop.corners[h], e.clientX);
+        } else if (h === 'r' || h === 'l') {
+          const anchorX = h === 'l' ? right : left;
+          const centerY = (top + bottom) / 2;
+          const maxW = h === 'l' ? anchorX : (1 - anchorX);
+          const maxH = Math.min(centerY, 1 - centerY) * 2;
+
+          let desiredW = Math.abs(nx - anchorX);
+          let desiredH = desiredW / normRatio;
+          if (desiredW < minW) { desiredW = minW; desiredH = minH; }
+          if (desiredW > maxW) { desiredW = maxW; desiredH = desiredW / normRatio; }
+          if (desiredH > maxH) { desiredH = maxH; desiredW = desiredH * normRatio; }
+
+          left = h === 'l' ? anchorX - desiredW : anchorX;
+          top = Math.max(0, Math.min(1 - desiredH, centerY - desiredH / 2));
+          state.crop.corners = cornersFromRect(Math.max(0, left), top, desiredW, desiredH);
+        } else if (h === 't' || h === 'b') {
+          const anchorY = h === 't' ? bottom : top;
+          const centerX = (left + right) / 2;
+          const maxH = h === 't' ? anchorY : (1 - anchorY);
+          const maxW = Math.min(centerX, 1 - centerX) * 2;
+
+          let desiredH = Math.abs(ny - anchorY);
+          let desiredW = desiredH * normRatio;
+          if (desiredH < minH) { desiredH = minH; desiredW = minW; }
+          if (desiredH > maxH) { desiredH = maxH; desiredW = desiredH * normRatio; }
+          if (desiredW > maxW) { desiredW = maxW; desiredH = desiredW / normRatio; }
+
+          top = h === 't' ? anchorY - desiredH : anchorY;
+          left = Math.max(0, Math.min(1 - desiredW, centerX - desiredW / 2));
+          state.crop.corners = cornersFromRect(left, Math.max(0, top), desiredW, desiredH);
+        }
         updateCropOverlayUI();
-      });
+      }
 
-      const endBoxMove = e => {
-        if (!state.crop.isMovingBox) return;
-        state.crop.isMovingBox = false;
-        try { boxEl.releasePointerCapture(e.pointerId); } catch (_) {}
-      };
-      boxEl.addEventListener('pointerup', endBoxMove);
-      boxEl.addEventListener('pointercancel', endBoxMove);
-
-      // 2. Drag any of the 8 handles (freeform when Original, ratio-locked otherwise)
       document.querySelectorAll('.crop-handle').forEach(handle => {
         handle.addEventListener('pointerdown', e => {
           e.preventDefault();
           e.stopPropagation();
-          handle.setPointerCapture(e.pointerId);
+          try { handle.setPointerCapture(e.pointerId); } catch (_) {}
           state.crop.activeHandle = handle.dataset.handle;
+          state.crop.isMovingBox = false;
           state.crop.startRect = document.getElementById('cropCanvas').getBoundingClientRect();
+          state.crop.moveStartPtr = { x: e.clientX, y: e.clientY };
+          state.crop.moveStartCorners = cloneCorners(state.crop.corners);
+          if (['tl', 'tr', 'br', 'bl'].includes(state.crop.activeHandle)) {
+            updateCropLoupe(state.crop.corners[state.crop.activeHandle], e.clientX);
+          }
         });
 
         handle.addEventListener('pointermove', e => {
           if (!state.crop.activeHandle || state.crop.activeHandle !== handle.dataset.handle) return;
-          const rect = state.crop.startRect;
-          if (!rect || !rect.width || !rect.height) return;
-
-          const nx = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-          const ny = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
-          const minSize = 0.10;
-          const b = state.crop.box;
-          let left = b.x, top = b.y, right = b.x + b.w, bottom = b.y + b.h;
-          const h = state.crop.activeHandle;
-          const normRatio = getNormalizedAspectRatio();
-
-          if (!normRatio) {
-            if (h.includes('w')) left = Math.min(nx, right - minSize);
-            if (h.includes('e')) right = Math.max(nx, left + minSize);
-            if (h.includes('n')) top = Math.min(ny, bottom - minSize);
-            if (h.includes('s')) bottom = Math.max(ny, top + minSize);
-            state.crop.box = { x: left, y: top, w: right - left, h: bottom - top };
-          } else {
-            const isCorner = h.length === 2;
-            const minW = Math.max(minSize, minSize * normRatio);
-            const minH = minW / normRatio;
-
-            if (isCorner) {
-              const anchorX = h.includes('w') ? right : left;
-              const anchorY = h.includes('n') ? bottom : top;
-              const maxW = h.includes('w') ? anchorX : (1 - anchorX);
-              const maxH = h.includes('n') ? anchorY : (1 - anchorY);
-
-              let desiredW = Math.abs(nx - anchorX);
-              let desiredH = desiredW / normRatio;
-
-              if (desiredW < minW) { desiredW = minW; desiredH = minH; }
-              if (desiredW > maxW) { desiredW = maxW; desiredH = desiredW / normRatio; }
-              if (desiredH > maxH) { desiredH = maxH; desiredW = desiredH * normRatio; }
-
-              left = h.includes('w') ? anchorX - desiredW : anchorX;
-              top = h.includes('n') ? anchorY - desiredH : anchorY;
-              state.crop.box = {
-                x: Math.max(0, left),
-                y: Math.max(0, top),
-                w: Math.min(1, desiredW),
-                h: Math.min(1, desiredH)
-              };
-            } else if (h === 'e' || h === 'w') {
-              const anchorX = h === 'w' ? right : left;
-              const centerY = (top + bottom) / 2;
-              const maxW = h === 'w' ? anchorX : (1 - anchorX);
-              const maxHalfH = Math.min(centerY, 1 - centerY);
-              const maxH = maxHalfH * 2;
-
-              let desiredW = Math.abs(nx - anchorX);
-              let desiredH = desiredW / normRatio;
-              if (desiredW < minW) { desiredW = minW; desiredH = minH; }
-              if (desiredW > maxW) { desiredW = maxW; desiredH = desiredW / normRatio; }
-              if (desiredH > maxH) { desiredH = maxH; desiredW = desiredH * normRatio; }
-
-              left = h === 'w' ? anchorX - desiredW : anchorX;
-              top = Math.max(0, Math.min(1 - desiredH, centerY - desiredH / 2));
-              state.crop.box = { x: Math.max(0, left), y: top, w: desiredW, h: desiredH };
-            } else if (h === 'n' || h === 's') {
-              const anchorY = h === 'n' ? bottom : top;
-              const centerX = (left + right) / 2;
-              const maxH = h === 'n' ? anchorY : (1 - anchorY);
-              const maxHalfW = Math.min(centerX, 1 - centerX);
-              const maxW = maxHalfW * 2;
-
-              let desiredH = Math.abs(ny - anchorY);
-              let desiredW = desiredH * normRatio;
-              if (desiredH < minH) { desiredH = minH; desiredW = minW; }
-              if (desiredH > maxH) { desiredH = maxH; desiredW = desiredH * normRatio; }
-              if (desiredW > maxW) { desiredW = maxW; desiredH = desiredW / normRatio; }
-
-              top = h === 'n' ? anchorY - desiredH : anchorY;
-              left = Math.max(0, Math.min(1 - desiredW, centerX - desiredW / 2));
-              state.crop.box = { x: left, y: Math.max(0, top), w: desiredW, h: desiredH };
-            }
-          }
-
-          updateCropOverlayUI();
+          applyHandlePointerMove(e, handle.dataset.handle);
         });
 
         const endHandle = e => {
           if (state.crop.activeHandle === handle.dataset.handle) {
             state.crop.activeHandle = null;
+            hideCropLoupe();
             try { handle.releasePointerCapture(e.pointerId); } catch (_) {}
           }
         };
@@ -2189,36 +2874,433 @@
       });
     }
 
-    async function applyCropAndProceed() {
-      const b = state.crop.box;
-      const isUnchangedCrop = b.x <= 0.001 && b.y <= 0.001 && b.w >= 0.999 && b.h >= 0.999;
-      const isUnchangedRotation = ((state.crop.rotation % 360) + 360) % 360 === 0;
+    function perspectiveWarpCanvas(srcCanvas, corners, targetRatio = null) {
+      const srcW = srcCanvas.width;
+      const srcH = srcCanvas.height;
+      const p0 = { x: corners.tl.x * srcW, y: corners.tl.y * srcH };
+      const p1 = { x: corners.tr.x * srcW, y: corners.tr.y * srcH };
+      const p2 = { x: corners.br.x * srcW, y: corners.br.y * srcH };
+      const p3 = { x: corners.bl.x * srcW, y: corners.bl.y * srcH };
 
-      if (isUnchangedCrop && isUnchangedRotation) {
+      const isAxisRect =
+        Math.abs(p0.x - p3.x) < 1.5 &&
+        Math.abs(p1.x - p2.x) < 1.5 &&
+        Math.abs(p0.y - p1.y) < 1.5 &&
+        Math.abs(p3.y - p2.y) < 1.5;
+
+      const maxOutDim = 2400;
+
+      if (isAxisRect) {
+        const sx = Math.max(0, Math.round(Math.min(p0.x, p3.x)));
+        const sy = Math.max(0, Math.round(Math.min(p0.y, p1.y)));
+        const sw = Math.max(20, Math.min(srcW - sx, Math.round(Math.max(p1.x, p2.x) - sx)));
+        const sh = Math.max(20, Math.min(srcH - sy, Math.round(Math.max(p3.y, p2.y) - sy)));
+        const scale = Math.min(1, maxOutDim / Math.max(sw, sh, 1));
+        const outW = Math.max(20, Math.round(sw * scale));
+        const outH = Math.max(20, Math.round(sh * scale));
+
+        const out = document.createElement('canvas');
+        out.width = outW;
+        out.height = outH;
+        const octx = out.getContext('2d');
+        octx.fillStyle = '#ffffff';
+        octx.fillRect(0, 0, outW, outH);
+        octx.imageSmoothingEnabled = true;
+        octx.imageSmoothingQuality = 'high';
+        octx.drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, outW, outH);
+        return out;
+      }
+
+      const wTop = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+      const wBot = Math.hypot(p2.x - p3.x, p2.y - p3.y);
+      const hLeft = Math.hypot(p3.x - p0.x, p3.y - p0.y);
+      const hRight = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+
+      let rawW = Math.max(20, Math.max(wTop, wBot));
+      let rawH = Math.max(20, Math.max(hLeft, hRight));
+      if (targetRatio) {
+        rawH = Math.max(20, rawW / targetRatio);
+      }
+
+      const outScale = Math.min(1, maxOutDim / Math.max(rawW, rawH, 1));
+      const outW = Math.max(20, Math.round(rawW * outScale));
+      const outH = Math.max(20, Math.round(rawH * outScale));
+
+      // Heckbert projective mapping from unit square [0,1]^2 -> quad (p0,p1,p2,p3)
+      const dx1 = p1.x - p2.x, dx2 = p3.x - p2.x, sumX = p0.x - p1.x + p2.x - p3.x;
+      const dy1 = p1.y - p2.y, dy2 = p3.y - p2.y, sumY = p0.y - p1.y + p2.y - p3.y;
+      const denom = dx1 * dy2 - dx2 * dy1;
+      let g = 0, h = 0;
+      if (Math.abs(denom) > 1e-7 && (Math.abs(sumX) > 1e-6 || Math.abs(sumY) > 1e-6)) {
+        g = (sumX * dy2 - sumY * dx2) / denom;
+        h = (dx1 * sumY - dy1 * sumX) / denom;
+      }
+      const a = p1.x - p0.x + g * p1.x;
+      const b = p3.x - p0.x + h * p3.x;
+      const c = p0.x;
+      const d = p1.y - p0.y + g * p1.y;
+      const e = p3.y - p0.y + h * p3.y;
+      const f = p0.y;
+
+      const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+      const srcData = sctx.getImageData(0, 0, srcW, srcH).data;
+      const out = document.createElement('canvas');
+      out.width = outW;
+      out.height = outH;
+      const octx = out.getContext('2d');
+      const outImg = octx.createImageData(outW, outH);
+      const dst = outImg.data;
+
+      const maxSX = srcW - 1;
+      const maxSY = srcH - 1;
+      const invW = outW > 1 ? 1 / (outW - 1) : 0;
+      const invH = outH > 1 ? 1 / (outH - 1) : 0;
+
+      for (let oy = 0; oy < outH; oy++) {
+        const v = oy * invH;
+        const bv = b * v + c;
+        const ev = e * v + f;
+        const hv = h * v + 1;
+        const rowOffset = oy * outW * 4;
+
+        for (let ox = 0; ox < outW; ox++) {
+          const u = ox * invW;
+          const wDen = g * u + hv;
+          const invDen = wDen > 1e-6 ? 1 / wDen : 1;
+          let sx = (a * u + bv) * invDen;
+          let sy = (d * u + ev) * invDen;
+
+          if (sx < 0) sx = 0; else if (sx > maxSX) sx = maxSX;
+          if (sy < 0) sy = 0; else if (sy > maxSY) sy = maxSY;
+
+          const x0 = sx | 0;
+          const y0 = sy | 0;
+          const x1 = x0 < maxSX ? x0 + 1 : maxSX;
+          const y1 = y0 < maxSY ? y0 + 1 : maxSY;
+          const fx = sx - x0;
+          const fy = sy - y0;
+          const ifx = 1 - fx;
+          const ify = 1 - fy;
+
+          const i00 = (y0 * srcW + x0) * 4;
+          const i10 = (y0 * srcW + x1) * 4;
+          const i01 = (y1 * srcW + x0) * 4;
+          const i11 = (y1 * srcW + x1) * 4;
+
+          const w00 = ifx * ify;
+          const w10 = fx * ify;
+          const w01 = ifx * fy;
+          const w11 = fx * fy;
+
+          const di = rowOffset + ox * 4;
+          dst[di]     = srcData[i00]     * w00 + srcData[i10]     * w10 + srcData[i01]     * w01 + srcData[i11]     * w11;
+          dst[di + 1] = srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11;
+          dst[di + 2] = srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11;
+          dst[di + 3] = 255;
+        }
+      }
+
+      octx.putImageData(outImg, 0, 0);
+      return out;
+    }
+
+    function enhanceDocumentCanvas(canvas, mode) {
+      if (!canvas || mode === 'original') return canvas;
+      const w = canvas.width;
+      const h = canvas.height;
+      if (w < 4 || h < 4) return canvas;
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+
+      // 1. Fast coarse illumination grid (block bright envelope -> removes uneven shadows & color casts)
+      const gw = Math.min(84, Math.max(12, Math.round(w / 18)));
+      const gh = Math.min(112, Math.max(12, Math.round(h / 18)));
+      const gSize = gw * gh;
+      let bgR = new Float32Array(gSize);
+      let bgG = new Float32Array(gSize);
+      let bgB = new Float32Array(gSize);
+      const cellLums = new Float32Array(gSize);
+
+      for (let gy = 0; gy < gh; gy++) {
+        const y0 = Math.floor((gy * h) / gh);
+        const y1 = Math.max(y0 + 1, Math.floor(((gy + 1) * h) / gh));
+        const yStep = Math.max(1, Math.floor((y1 - y0) / 4));
+        for (let gx = 0; gx < gw; gx++) {
+          const x0 = Math.floor((gx * w) / gw);
+          const x1 = Math.max(x0 + 1, Math.floor(((gx + 1) * w) / gw));
+          const xStep = Math.max(1, Math.floor((x1 - x0) / 4));
+
+          let bestLum = -1, br = 255, bg = 255, bb = 255;
+          for (let y = y0; y < y1; y += yStep) {
+            for (let x = x0; x < x1; x += xStep) {
+              const i = (y * w + x) * 4;
+              const l = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+              if (l > bestLum) {
+                bestLum = l;
+                br = data[i]; bg = data[i + 1]; bb = data[i + 2];
+              }
+            }
+          }
+          const gi = gy * gw + gx;
+          bgR[gi] = br; bgG[gi] = bg; bgB[gi] = bb;
+          cellLums[gi] = bestLum;
+        }
+      }
+
+      // Estimate global paper white from 80th percentile of block luminance
+      const sortedLums = Float32Array.from(cellLums).sort();
+      const globalPaperLum = Math.max(110, sortedLums[Math.min(gSize - 1, Math.floor(gSize * 0.80))]);
+
+      // Two 3x3 morphological max-dilations so dark headings/graphics adopt neighboring paper brightness
+      for (let pass = 0; pass < 2; pass++) {
+        const nR = new Float32Array(gSize);
+        const nG = new Float32Array(gSize);
+        const nB = new Float32Array(gSize);
+        for (let gy = 0; gy < gh; gy++) {
+          for (let gx = 0; gx < gw; gx++) {
+            let maxL = -1, mr = 0, mg = 0, mb = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+              const ny = Math.min(gh - 1, Math.max(0, gy + dy));
+              for (let dx = -1; dx <= 1; dx++) {
+                const nx = Math.min(gw - 1, Math.max(0, gx + dx));
+                const gi = ny * gw + nx;
+                const l = 0.299 * bgR[gi] + 0.587 * bgG[gi] + 0.114 * bgB[gi];
+                if (l > maxL) {
+                  maxL = l; mr = bgR[gi]; mg = bgG[gi]; mb = bgB[gi];
+                }
+              }
+            }
+            const outIdx = gy * gw + gx;
+            nR[outIdx] = mr; nG[outIdx] = mg; nB[outIdx] = mb;
+          }
+        }
+        bgR = nR; bgG = nG; bgB = nB;
+      }
+
+      // Two 3x3 smoothing passes on the illumination grid + paper floor guard
+      const minBgFloor = globalPaperLum * 0.46;
+      for (let pass = 0; pass < 2; pass++) {
+        const sR = new Float32Array(gSize);
+        const sG = new Float32Array(gSize);
+        const sB = new Float32Array(gSize);
+        for (let gy = 0; gy < gh; gy++) {
+          for (let gx = 0; gx < gw; gx++) {
+            let sumR = 0, sumG = 0, sumB = 0, cnt = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+              const ny = Math.min(gh - 1, Math.max(0, gy + dy));
+              for (let dx = -1; dx <= 1; dx++) {
+                const nx = Math.min(gw - 1, Math.max(0, gx + dx));
+                const gi = ny * gw + nx;
+                sumR += bgR[gi]; sumG += bgG[gi]; sumB += bgB[gi];
+                cnt++;
+              }
+            }
+            const outIdx = gy * gw + gx;
+            sR[outIdx] = Math.max(minBgFloor, sumR / cnt);
+            sG[outIdx] = Math.max(minBgFloor, sumG / cnt);
+            sB[outIdx] = Math.max(minBgFloor, sumB / cnt);
+          }
+        }
+        bgR = sR; bgG = sG; bgB = sB;
+      }
+
+      const smoothstep = (e0, e1, x) => {
+        const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+        return t * t * (3 - 2 * t);
+      };
+
+      const isMagic = mode === 'magic';
+      const isBw = mode === 'bw';
+      const contrastBoost = isMagic ? 1.38 : 1.32;
+      const satBoost = isMagic ? 1.32 : 1.15;
+
+      // 2. Illumination division + white-paper cleanup + ink contrast enhancement
+      for (let y = 0; y < h; y++) {
+        const gyf = ((y + 0.5) / h) * gh - 0.5;
+        const gy0 = Math.max(0, Math.min(gh - 1, Math.floor(gyf)));
+        const gy1 = Math.min(gh - 1, gy0 + 1);
+        const fy = Math.max(0, Math.min(1, gyf - gy0));
+        const ify = 1 - fy;
+
+        for (let x = 0; x < w; x++) {
+          const gxf = ((x + 0.5) / w) * gw - 0.5;
+          const gx0 = Math.max(0, Math.min(gw - 1, Math.floor(gxf)));
+          const gx1 = Math.min(gw - 1, gx0 + 1);
+          const fx = Math.max(0, Math.min(1, gxf - gx0));
+          const ifx = 1 - fx;
+
+          const i00 = gy0 * gw + gx0;
+          const i10 = gy0 * gw + gx1;
+          const i01 = gy1 * gw + gx0;
+          const i11 = gy1 * gw + gx1;
+
+          const w00 = ifx * ify, w10 = fx * ify, w01 = ifx * fy, w11 = fx * fy;
+          const lr = Math.max(45, bgR[i00] * w00 + bgR[i10] * w10 + bgR[i01] * w01 + bgR[i11] * w11);
+          const lg = Math.max(45, bgG[i00] * w00 + bgG[i10] * w10 + bgG[i01] * w01 + bgG[i11] * w11);
+          const lb = Math.max(45, bgB[i00] * w00 + bgB[i10] * w10 + bgB[i01] * w01 + bgB[i11] * w11);
+
+          const gainR = Math.min(2.25, 255 / lr);
+          const gainG = Math.min(2.25, 255 / lg);
+          const gainB = Math.min(2.25, 255 / lb);
+
+          const idx = (y * w + x) * 4;
+          let nr = Math.min(255, data[idx] * gainR);
+          let ng = Math.min(255, data[idx + 1] * gainG);
+          let nb = Math.min(255, data[idx + 2] * gainB);
+
+          const lum = 0.299 * nr + 0.587 * ng + 0.114 * nb;
+
+          if (isBw) {
+            // High-clarity grayscale B&W document curve
+            let bw = lum;
+            if (bw > 205) {
+              const t = smoothstep(205, 234, bw);
+              bw = bw + (255 - bw) * t;
+            } else {
+              bw = Math.max(0, Math.min(255, 165 + (bw - 165) * 1.48));
+              if (bw < 115) bw *= 0.85;
+            }
+            data[idx] = bw;
+            data[idx + 1] = bw;
+            data[idx + 2] = bw;
+          } else {
+            const chroma = Math.max(nr, ng, nb) - Math.min(nr, ng, nb);
+
+            // Clean paper noise only on near-white low-chroma background pixels
+            const whiteness = smoothstep(214, 242, lum) * (1 - smoothstep(22, 56, chroma));
+            if (whiteness > 0.001) {
+              nr += (255 - nr) * whiteness;
+              ng += (255 - ng) * whiteness;
+              nb += (255 - nb) * whiteness;
+            }
+
+            // Crisp ink/text contrast without crushing colorful highlights
+            const inkWeight = 1 - smoothstep(185, 238, lum);
+            if (inkWeight > 0.001) {
+              const pivot = 178;
+              const effContrast = 1 + (contrastBoost - 1) * inkWeight;
+              nr = Math.max(0, Math.min(255, pivot + (nr - pivot) * effContrast));
+              ng = Math.max(0, Math.min(255, pivot + (ng - pivot) * effContrast));
+              nb = Math.max(0, Math.min(255, pivot + (nb - pivot) * effContrast));
+            }
+
+            // Gentle color vibrancy on stamps, signatures, and diagrams
+            if (chroma > 14 && satBoost > 1) {
+              const lum2 = 0.299 * nr + 0.587 * ng + 0.114 * nb;
+              nr = Math.max(0, Math.min(255, lum2 + (nr - lum2) * satBoost));
+              ng = Math.max(0, Math.min(255, lum2 + (ng - lum2) * satBoost));
+              nb = Math.max(0, Math.min(255, lum2 + (nb - lum2) * satBoost));
+            }
+
+            data[idx] = nr;
+            data[idx + 1] = ng;
+            data[idx + 2] = nb;
+          }
+        }
+      }
+
+      // 3. Thresholded edge-aware unsharp mask (sharpens glyphs cleanly without amplifying paper grain)
+      const copy = new Uint8ClampedArray(data);
+      const sharpStrength = isBw ? 0.65 : isMagic ? 0.58 : 0.55;
+      const noiseGate = 4.5;
+
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const i = (y * w + x) * 4;
+          const up = ((y - 1) * w + x) * 4;
+          const dn = ((y + 1) * w + x) * 4;
+          const lt = (y * w + (x - 1)) * 4;
+          const rt = (y * w + (x + 1)) * 4;
+          const ul = ((y - 1) * w + (x - 1)) * 4;
+          const ur = ((y - 1) * w + (x + 1)) * 4;
+          const dl = ((y + 1) * w + (x - 1)) * 4;
+          const dr = ((y + 1) * w + (x + 1)) * 4;
+
+          for (let c = 0; c < 3; c++) {
+            const center = copy[i + c];
+            const blur = (
+              4 * center +
+              2 * (copy[up + c] + copy[dn + c] + copy[lt + c] + copy[rt + c]) +
+              copy[ul + c] + copy[ur + c] + copy[dl + c] + copy[dr + c]
+            ) * 0.0625;
+            const diff = center - blur;
+            if (diff > noiseGate || diff < -noiseGate) {
+              const v = center + diff * sharpStrength;
+              data[i + c] = v < 0 ? 0 : v > 255 ? 255 : v;
+            }
+          }
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      return canvas;
+    }
+
+    async function applyCropAndProceed() {
+      const c = state.crop.corners;
+      const eps = 0.002;
+      const isFullRect =
+        c.tl.x <= eps && c.tl.y <= eps &&
+        c.tr.x >= 1 - eps && c.tr.y <= eps &&
+        c.br.x >= 1 - eps && c.br.y >= 1 - eps &&
+        c.bl.x <= eps && c.bl.y >= 1 - eps;
+      const isUnchangedRotation = ((state.crop.rotation % 360) + 360) % 360 === 0;
+      const isOriginalEnhance = state.crop.enhanceMode === 'original';
+
+      if (!state.crop.fromCamera && isFullRect && isUnchangedRotation && isOriginalEnhance) {
         closeCropMode();
         showToast('Original image kept without crop changes');
         return;
       }
 
-      const srcCanvas = document.getElementById('cropCanvas');
-      const sx = Math.round(b.x * srcCanvas.width);
-      const sy = Math.round(b.y * srcCanvas.height);
-      const sw = Math.max(20, Math.round(b.w * srcCanvas.width));
-      const sh = Math.max(20, Math.round(b.h * srcCanvas.height));
+      const applyBtn = document.getElementById('applyCropBtn');
+      if (applyBtn) applyBtn.disabled = true;
 
-      const out = document.createElement('canvas');
-      out.width = sw;
-      out.height = sh;
-      out.getContext('2d').drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+      try {
+        const srcCanvas = document.getElementById('cropCanvas');
+        const out = perspectiveWarpCanvas(srcCanvas, c, state.crop.aspectRatio);
+        enhanceDocumentCanvas(out, state.crop.enhanceMode);
 
-      const newBase = out.toDataURL('image/jpeg', 0.94);
-      const page = state.pages[state.activePageIndex];
-      page.baseSrc = newBase;
-      page.thumbSrc = await generateThumbnail(newBase);
-      activeViewerImgCache = { src: null, img: null };
-      closeCropMode();
-      renderActiveViewerPage(true);
-      showToast('Crop & rotation applied');
+        const newBase = out.toDataURL('image/jpeg', 0.95);
+        const thumbSrc = await generateThumbnail(newBase);
+        const enhanceApplied = state.crop.enhanceMode !== 'original';
+
+        if (state.crop.fromCamera) {
+          const newPage = {
+            id: 'pg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            title: `Camera_Scan_${state.pages.length + 1}.jpg`,
+            type: 'camera',
+            baseSrc: newBase,
+            thumbSrc,
+            cropEnhanced: enhanceApplied,
+            adjustments: createDefaultAdjustments()
+          };
+          state.pages.push(newPage);
+          closeCropMode();
+          updateWorkspaceUI();
+          openViewerById(newPage.id);
+          showToast(enhanceApplied ? 'Crystal-clear document captured!' : 'Photo cropped & saved!');
+        } else {
+          const page = state.pages[state.activePageIndex];
+          if (page) {
+            page.baseSrc = newBase;
+            page.thumbSrc = thumbSrc;
+            if (enhanceApplied) {
+              page.cropEnhanced = true;
+              page.adjustments = createDefaultAdjustments();
+            }
+          }
+          activeViewerImgCache = { src: null, img: null };
+          closeCropMode();
+          renderActiveViewerPage(true);
+          updateWorkspaceUI();
+          showToast(enhanceApplied ? 'Crystal-clear crop applied!' : 'Crop & rotation applied');
+        }
+      } finally {
+        if (applyBtn) applyBtn.disabled = false;
+      }
     }
 
     // =========================================================================

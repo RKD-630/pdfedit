@@ -126,16 +126,16 @@
           <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
         </button>
 
-        <button onclick="openRenameModal()" class="px-2.5 py-1.5 rounded-xl hover:bg-indigo-500/10 text-left flex items-center gap-1.5 min-w-0 transition" title="Rename PDF">
-          <span id="viewerPdfName" class="text-xs sm:text-sm font-bold t-text truncate max-w-[110px] sm:max-w-[200px]">Untitled_Document</span>
+        <button onclick="openRenameModal()" class="px-2 py-1.5 rounded-xl hover:bg-indigo-500/10 text-left flex items-center gap-1.5 min-w-0 transition" title="Rename PDF">
+          <span id="viewerPdfName" class="text-xs sm:text-sm font-bold t-text truncate max-w-[92px] sm:max-w-[190px]">Untitled_Document</span>
           <svg class="w-3.5 h-3.5 t-text-muted shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
         </button>
       </div>
 
       <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
-        <button onclick="openCropMode()" class="px-2.5 py-2 rounded-xl t-elevated border text-xs font-semibold flex items-center gap-1.5 transition" title="Crop &amp; Rotate Page">
-          <svg class="w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
-          <span class="hidden md:inline">Crop</span>
+        <button onclick="openCropMode()" class="px-2 sm:px-2.5 py-2 rounded-xl t-elevated border text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition" title="Crop &amp; Enhance Page">
+          <svg class="w-4 h-4 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+          <span>Crop</span>
         </button>
 
         <button onclick="openEditPdfModal()" class="px-2.5 py-2 rounded-xl t-elevated border text-xs font-semibold flex items-center gap-1.5 transition" title="Edit PDF Page">
@@ -339,61 +339,93 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- 3. INTERACTIVE 8-POINT CROP MODE WITH ASPECT RATIOS (z-50)            -->
+  <!-- 3. FREE-CORNER PERSPECTIVE CROP & CRYSTAL CLEAR DOCUMENT MODE (z-50)  -->
   <!-- ===================================================================== -->
-  <div id="cropView" class="hidden fixed inset-0 z-50 bg-slate-950 text-white flex flex-col">
-    <header class="bg-slate-900 border-b border-slate-800 px-3 sm:px-5 py-3 flex items-center justify-between shrink-0">
-      <div class="flex items-center gap-2.5">
-        <span class="text-sm sm:text-base font-bold">Adjust Settings</span>
-        <button onclick="closeCropMode()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+  <div id="cropView" class="hidden fixed inset-0 z-50 h-[100dvh] bg-slate-950 text-white flex flex-col select-none">
+    <header class="bg-slate-900 border-b border-slate-800 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="cropBackBtn" onclick="handleCropBack()" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
-          Back
+          <span id="cropBackLabel">Back</span>
+        </button>
+        <span id="cropViewTitle" class="text-xs sm:text-sm font-bold text-slate-100 truncate">Adjust Corners</span>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" onclick="resetCropCorners()" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition">
+          Full
+        </button>
+        <button type="button" onclick="setCropRatio('original', true)" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-500/40 text-indigo-300 text-xs font-semibold transition">
+          Auto Detect
         </button>
       </div>
-      <button onclick="setCropRatio('original', true)" class="px-3 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/40 text-indigo-300 text-xs font-semibold transition">
-        Auto Detect
-      </button>
     </header>
 
-    <div class="flex-1 min-h-0 flex items-center justify-center p-4 sm:p-6 overflow-hidden">
-      <div id="cropContainer" class="relative inline-flex items-center justify-center max-w-full max-h-full select-none">
-        <canvas id="cropCanvas" class="block max-w-full max-h-[64vh] object-contain rounded-lg shadow-2xl bg-white"></canvas>
-        <!-- Selection Frame (Full 100% by default for Original no-change crop) -->
-        <div id="cropSelectionBox" class="absolute border-2 border-indigo-400 bg-indigo-500/10" style="left:0%;top:0%;width:100%;height:100%;box-shadow:0 0 0 9999px rgba(2,6,23,0.58);"></div>
-        <!-- 8 Draggable Handles -->
-        <div class="crop-handle cursor-nwse-resize" data-handle="nw"></div>
-        <div class="crop-handle cursor-ns-resize" data-handle="n"></div>
-        <div class="crop-handle cursor-nesw-resize" data-handle="ne"></div>
-        <div class="crop-handle cursor-ew-resize" data-handle="e"></div>
-        <div class="crop-handle cursor-nwse-resize" data-handle="se"></div>
-        <div class="crop-handle cursor-ns-resize" data-handle="s"></div>
-        <div class="crop-handle cursor-nesw-resize" data-handle="sw"></div>
-        <div class="crop-handle cursor-ew-resize" data-handle="w"></div>
+    <div id="cropStage" class="flex-1 min-h-0 relative flex items-center justify-center p-5 sm:p-7 overflow-hidden touch-none">
+      <div id="cropContainer" class="relative inline-flex items-center justify-center select-none touch-none">
+        <canvas id="cropCanvas" class="block rounded-lg shadow-2xl bg-white"></canvas>
+
+        <!-- SVG Quadrilateral Perspective Mask & Grid -->
+        <svg id="cropOverlaySvg" class="absolute inset-0 w-full h-full overflow-visible touch-none" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+          <path id="cropMaskPath" fill="rgba(2, 6, 23, 0.62)" fill-rule="evenodd" class="pointer-events-none" />
+          <polygon id="cropQuadFill" fill="rgba(56, 189, 248, 0.08)" class="cursor-move pointer-events-auto" />
+          <line id="cropGridH1" stroke="rgba(255, 255, 255, 0.32)" stroke-width="1" vector-effect="non-scaling-stroke" class="pointer-events-none" />
+          <line id="cropGridH2" stroke="rgba(255, 255, 255, 0.32)" stroke-width="1" vector-effect="non-scaling-stroke" class="pointer-events-none" />
+          <line id="cropGridV1" stroke="rgba(255, 255, 255, 0.32)" stroke-width="1" vector-effect="non-scaling-stroke" class="pointer-events-none" />
+          <line id="cropGridV2" stroke="rgba(255, 255, 255, 0.32)" stroke-width="1" vector-effect="non-scaling-stroke" class="pointer-events-none" />
+          <polygon id="cropQuadOutline" fill="none" stroke="#38bdf8" stroke-width="2.5" vector-effect="non-scaling-stroke" class="pointer-events-none" />
+        </svg>
+
+        <!-- 4 Independent Free Corner Handles + 4 Edge Handles -->
+        <div class="crop-handle crop-corner-handle cursor-nwse-resize" data-handle="tl" title="Drag Top-Left Corner"></div>
+        <div class="crop-handle crop-edge-handle crop-edge-h cursor-ns-resize" data-handle="t" title="Drag Top Edge"></div>
+        <div class="crop-handle crop-corner-handle cursor-nesw-resize" data-handle="tr" title="Drag Top-Right Corner"></div>
+        <div class="crop-handle crop-edge-handle crop-edge-v cursor-ew-resize" data-handle="r" title="Drag Right Edge"></div>
+        <div class="crop-handle crop-corner-handle cursor-nwse-resize" data-handle="br" title="Drag Bottom-Right Corner"></div>
+        <div class="crop-handle crop-edge-handle crop-edge-h cursor-ns-resize" data-handle="b" title="Drag Bottom Edge"></div>
+        <div class="crop-handle crop-corner-handle cursor-nesw-resize" data-handle="bl" title="Drag Bottom-Left Corner"></div>
+        <div class="crop-handle crop-edge-handle crop-edge-v cursor-ew-resize" data-handle="l" title="Drag Left Edge"></div>
       </div>
+
+      <!-- Precision Magnifier Loupe while dragging corners -->
+      <canvas id="cropLoupe" width="144" height="144" class="hidden fixed z-50 w-28 h-28 sm:w-32 sm:h-32 rounded-full border-2 border-sky-400 shadow-2xl pointer-events-none bg-slate-900"></canvas>
     </div>
 
-    <!-- Aspect Ratio Selector Bar (Original = Full 100% No-Change Default) -->
-    <div class="bg-slate-900/95 border-t border-slate-800 px-3 sm:px-4 py-2.5 shrink-0">
+    <!-- Document Clarity / Enhancement Mode Strip -->
+    <div class="bg-slate-900/95 border-t border-slate-800 px-3 sm:px-4 py-2 shrink-0">
       <div class="max-w-3xl mx-auto flex items-center gap-1.5 overflow-x-auto pb-0.5">
-        <span class="text-[11px] font-semibold text-slate-400 shrink-0 mr-1">Ratio:</span>
-        <button type="button" onclick="setCropRatio('original')" data-ratio="original" class="crop-ratio-btn shrink-0 px-3 py-1.5 rounded-xl bg-indigo-600 text-white border border-indigo-500 text-xs font-bold transition">Original</button>
-        <button type="button" onclick="setCropRatio('a4')" data-ratio="a4" class="crop-ratio-btn shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">A4</button>
-        <button type="button" onclick="setCropRatio('letter')" data-ratio="letter" class="crop-ratio-btn shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">Letter</button>
-        <button type="button" onclick="setCropRatio('1:1')" data-ratio="1:1" class="crop-ratio-btn shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">1:1</button>
-        <button type="button" onclick="setCropRatio('4:3')" data-ratio="4:3" class="crop-ratio-btn shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">4:3</button>
-        <button type="button" onclick="setCropRatio('3:4')" data-ratio="3:4" class="crop-ratio-btn shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">3:4</button>
-        <button type="button" onclick="setCropRatio('16:9')" data-ratio="16:9" class="crop-ratio-btn shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">16:9</button>
-        <button type="button" onclick="setCropRatio('9:16')" data-ratio="9:16" class="crop-ratio-btn shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">9:16</button>
-        <button type="button" onclick="setCropRatio('idcard')" data-ratio="idcard" class="crop-ratio-btn shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">ID Card</button>
+        <span class="text-[11px] font-semibold text-slate-400 shrink-0 mr-1">Document:</span>
+        <button type="button" onclick="setCropEnhanceMode('crystal')" data-enhance="crystal" class="crop-enhance-btn shrink-0 px-3 py-1 rounded-xl bg-emerald-600 text-white border border-emerald-500 text-xs font-bold transition">Crystal Clear</button>
+        <button type="button" onclick="setCropEnhanceMode('original')" data-enhance="original" class="crop-enhance-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">Original</button>
+        <button type="button" onclick="setCropEnhanceMode('magic')" data-enhance="magic" class="crop-enhance-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">Magic Color</button>
+        <button type="button" onclick="setCropEnhanceMode('bw')" data-enhance="bw" class="crop-enhance-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">B&amp;W Doc</button>
       </div>
     </div>
 
-    <footer class="bg-slate-900 border-t border-slate-800 px-4 py-3 flex items-center justify-between gap-2 shrink-0">
-      <div class="flex items-center gap-2">
-        <button onclick="rotateCropCanvas(-90)" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">↺ Rotate Left</button>
-        <button onclick="rotateCropCanvas(90)" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">↻ Rotate Right</button>
+    <!-- Corner Mode / Aspect Ratio Selector Bar -->
+    <div class="bg-slate-900/95 border-t border-slate-800/80 px-3 sm:px-4 py-2 shrink-0">
+      <div class="max-w-3xl mx-auto flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <span class="text-[11px] font-semibold text-slate-400 shrink-0 mr-1">Crop:</span>
+        <button type="button" onclick="setCropRatio('original')" data-ratio="original" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-indigo-600 text-white border border-indigo-500 text-xs font-bold transition">Free Corner</button>
+        <button type="button" onclick="setCropRatio('a4')" data-ratio="a4" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">A4</button>
+        <button type="button" onclick="setCropRatio('letter')" data-ratio="letter" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">Letter</button>
+        <button type="button" onclick="setCropRatio('1:1')" data-ratio="1:1" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">1:1</button>
+        <button type="button" onclick="setCropRatio('4:3')" data-ratio="4:3" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">4:3</button>
+        <button type="button" onclick="setCropRatio('3:4')" data-ratio="3:4" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">3:4</button>
+        <button type="button" onclick="setCropRatio('16:9')" data-ratio="16:9" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">16:9</button>
+        <button type="button" onclick="setCropRatio('9:16')" data-ratio="9:16" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">9:16</button>
+        <button type="button" onclick="setCropRatio('idcard')" data-ratio="idcard" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">ID Card</button>
       </div>
-      <button onclick="applyCropAndProceed()" class="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-emerald-600/25 transition">OK</button>
+    </div>
+
+    <footer class="bg-slate-900 border-t border-slate-800 px-3 sm:px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="rotateCropCanvas(-90)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">↺ Left</button>
+        <button type="button" onclick="rotateCropCanvas(90)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">↻ Right</button>
+      </div>
+      <button id="applyCropBtn" type="button" onclick="applyCropAndProceed()" class="px-5 sm:px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-emerald-600/25 flex items-center gap-1.5 transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+        <span>Crop</span>
+      </button>
     </footer>
   </div>
 
@@ -493,27 +525,68 @@
     </div>
   </div>
 
-  <!-- CAMERA MODAL -->
-  <div id="cameraModal" class="hidden fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="t-surface border t-border-strong rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl">
-      <div class="px-5 py-4 border-b t-border flex items-center justify-between">
-        <h3 class="font-bold t-text">Capture Document Photo</h3>
-        <button onclick="closeCameraModal()" class="p-1.5 rounded-lg t-elevated transition">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+  <!-- FULL-SCREEN MOBILE CAMERA CAPTURE MODAL -->
+  <div id="cameraModal" class="hidden fixed inset-0 z-[60] bg-black flex items-center justify-center p-0 md:p-6">
+    <div class="w-full h-[100dvh] md:h-[88vh] md:max-w-2xl bg-slate-950 text-white md:rounded-3xl md:border md:border-slate-800 overflow-hidden shadow-2xl flex flex-col">
+      <div class="px-4 py-3 bg-slate-950/95 border-b border-slate-800/90 flex items-center justify-between gap-2 shrink-0 z-10">
+        <button type="button" onclick="closeCameraModal()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition" title="Close Camera">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          <span>Close</span>
         </button>
+        <h3 class="font-bold text-sm sm:text-base text-white truncate">Scan Document</h3>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="cameraTorchBtn" type="button" onclick="toggleCameraTorch()" class="hidden px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition" title="Toggle Flash">
+            Flash
+          </button>
+          <button id="cameraGridBtn" type="button" onclick="toggleCameraGrid()" class="px-2.5 py-1.5 rounded-xl bg-indigo-600/25 border border-indigo-500/50 text-indigo-300 text-xs font-semibold transition" title="Toggle Document Framing Grid">
+            Grid
+          </button>
+        </div>
       </div>
-      <div class="p-4">
-        <div class="relative rounded-2xl overflow-hidden bg-black aspect-[4/3] flex items-center justify-center">
-          <video id="cameraVideo" autoplay="" playsinline="" muted="" class="w-full h-full object-cover"></video>
-          <div id="cameraErrorBox" class="hidden absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center p-6 text-center">
-            <p id="cameraErrorMsg" class="text-sm text-slate-200 font-medium mb-3">Camera access was denied or unavailable.</p>
-            <button onclick="closeCameraModal(); triggerFileImport();" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Import Photo Instead</button>
+
+      <div class="flex-1 min-h-0 relative bg-black flex items-center justify-center overflow-hidden">
+        <video id="cameraVideo" autoplay="" playsinline="" muted="" class="w-full h-full object-contain"></video>
+
+        <!-- Document Alignment Framing Overlay -->
+        <div id="cameraGridOverlay" class="pointer-events-none absolute inset-4 sm:inset-7 rounded-2xl border border-white/25 grid grid-cols-3 grid-rows-3">
+          <div class="border-r border-b border-white/10"></div>
+          <div class="border-r border-b border-white/10"></div>
+          <div class="border-b border-white/10"></div>
+          <div class="border-r border-b border-white/10"></div>
+          <div class="border-r border-b border-white/10"></div>
+          <div class="border-b border-white/10"></div>
+          <div class="border-r border-white/10"></div>
+          <div class="border-r border-white/10"></div>
+          <div></div>
+        </div>
+
+        <div class="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/60 border border-white/15 text-[11px] font-medium text-slate-200 whitespace-nowrap backdrop-blur-sm">
+          Align document &amp; capture for crystal-clear crop
+        </div>
+
+        <div id="cameraErrorBox" class="hidden absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center p-6 text-center z-20">
+          <p id="cameraErrorMsg" class="text-sm text-slate-200 font-medium mb-4">Camera access was denied or unavailable.</p>
+          <div class="flex flex-wrap items-center justify-center gap-2.5">
+            <button type="button" onclick="startCameraStream()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-semibold">Retry Camera</button>
+            <button type="button" onclick="closeCameraModal(); triggerFileImport();" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Import Photo Instead</button>
           </div>
         </div>
       </div>
-      <div class="px-5 py-4 border-t t-border flex items-center justify-between gap-2">
-        <button onclick="switchCameraFacing()" class="px-3.5 py-2.5 rounded-xl t-elevated border text-xs font-semibold transition">Switch Camera</button>
-        <button onclick="captureCameraPhoto()" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-emerald-600/25 transition">Capture Photo</button>
+
+      <div class="px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] bg-slate-950 border-t border-slate-800/90 flex items-center justify-between gap-4 shrink-0">
+        <button type="button" onclick="closeCameraModal(); triggerFileImport();" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition" title="Import Photo from Gallery">
+          <svg class="w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+          <span>Gallery</span>
+        </button>
+
+        <button id="cameraCaptureBtn" type="button" onclick="captureCameraPhoto()" class="camera-shutter-btn group relative flex items-center justify-center w-16 h-16 rounded-full border-4 border-white bg-emerald-500/20 hover:bg-emerald-500/35 active:scale-95 shadow-lg shadow-emerald-500/25 transition" title="Capture Photo" aria-label="Capture Photo">
+          <span class="w-12 h-12 rounded-full bg-white group-hover:bg-emerald-400 transition"></span>
+        </button>
+
+        <button type="button" onclick="switchCameraFacing()" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition" title="Switch Front / Rear Camera">
+          <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/><path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"/><circle cx="12" cy="12" r="3"/><path d="m18 22-3-3 3-3"/><path d="m6 2 3 3-3 3"/></svg>
+          <span>Flip</span>
+        </button>
       </div>
     </div>
   </div>
