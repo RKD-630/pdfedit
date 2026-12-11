@@ -37,8 +37,10 @@
       idcard: 85.6 / 53.98
     };
 
+    const DEFAULT_PDF_NAME = 'RK pdf file';
+
     const state = {
-      pdfName: 'Untitled_Document',
+      pdfName: DEFAULT_PDF_NAME,
       layoutMode: 'grid',
       pages: [],
       activePageIndex: 0,
@@ -216,7 +218,7 @@
     }
 
     function sanitizeFilename(name) {
-      return (name || 'Untitled_Document').trim().replace(/[<>:"/\\|?*]+/g, '_') || 'Untitled_Document';
+      return (name || DEFAULT_PDF_NAME).trim().replace(/[<>:"/\\|?*]+/g, '_') || DEFAULT_PDF_NAME;
     }
 
     function yieldToMain() {
@@ -3827,9 +3829,75 @@
     // =========================================================================
     // 12. FAST LARGE-PDF & INSTANT ZIP EXPORT ENGINE
     // =========================================================================
+    let exportFileNameEdited = false;
+    let exportCountsFallback = {};
+
+    function loadExportSaveCounts() {
+      try {
+        const raw = localStorage.getItem('docuscan_save_counts');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') return parsed;
+        }
+      } catch (_) {}
+      return exportCountsFallback;
+    }
+
+    function persistExportSaveCounts(counts) {
+      exportCountsFallback = { ...counts };
+      try { localStorage.setItem('docuscan_save_counts', JSON.stringify(counts)); } catch (_) {}
+    }
+
+    function getExportCountKey(baseName, fmt = 'pdf') {
+      const clean = sanitizeFilename(baseName).toLowerCase();
+      return `${fmt === 'zip' ? 'zip' : 'pdf'}::${clean}`;
+    }
+
+    function getNextExportFileName(baseName, fmt = state.exportFormat) {
+      const cleanBase = sanitizeFilename(baseName);
+      const counts = loadExportSaveCounts();
+      const count = parseInt(counts[getExportCountKey(cleanBase, fmt)], 10) || 0;
+      return count > 0 ? `${cleanBase} ${count + 1}` : cleanBase;
+    }
+
+    function resolveExportBaseAndNum(inputName, currentBase, fmt) {
+      const cleanInput = sanitizeFilename(inputName);
+      const cleanCurrent = sanitizeFilename(currentBase);
+      const escaped = cleanCurrent.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const m = cleanInput.match(new RegExp(`^${escaped}\\s+(\\d+)$`, 'i'));
+      if (m) {
+        return { baseName: cleanCurrent, saveNum: Math.max(1, parseInt(m[1], 10) || 1) };
+      }
+      if (cleanInput.toLowerCase() === cleanCurrent.toLowerCase()) {
+        return { baseName: cleanCurrent, saveNum: 1 };
+      }
+      return { baseName: cleanInput, saveNum: 1 };
+    }
+
+    function recordExportSaveCount(baseName, saveNum, fmt) {
+      const counts = loadExportSaveCounts();
+      const key = getExportCountKey(baseName, fmt);
+      const prev = parseInt(counts[key], 10) || 0;
+      counts[key] = Math.max(prev, saveNum);
+      persistExportSaveCounts(counts);
+    }
+
+    function triggerBrowserDownload(blob, downloadName) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = downloadName;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
+
     function openSaveModal() {
       if (!state.pages.length) { showToast('Add at least one page first'); return; }
-      document.getElementById('exportFileName').value = state.pdfName;
+      exportFileNameEdited = false;
+      document.getElementById('exportFileName').value = getNextExportFileName(state.pdfName, state.exportFormat);
       updateExportHints();
       document.getElementById('saveModal').classList.remove('hidden');
     }
@@ -3847,6 +3915,10 @@
           : 'export-fmt-btn p-3 rounded-xl t-elevated border-2 text-left transition';
       });
       document.getElementById('exportPageFitWrap').classList.toggle('hidden', fmt !== 'pdf');
+      if (!exportFileNameEdited) {
+        const nameInput = document.getElementById('exportFileName');
+        if (nameInput) nameInput.value = getNextExportFileName(state.pdfName, fmt);
+      }
       updateExportHints();
     }
 
@@ -3944,8 +4016,10 @@
     }
 
     async function executeExport() {
-      const fileName = sanitizeFilename(document.getElementById('exportFileName').value || state.pdfName);
-      state.pdfName = fileName;
+      const rawInputName = sanitizeFilename(document.getElementById('exportFileName').value || state.pdfName);
+      const { baseName, saveNum } = resolveExportBaseAndNum(rawInputName, state.pdfName, state.exportFormat);
+      const fileName = rawInputName;
+      state.pdfName = baseName;
       updateWorkspaceUI();
 
       const turboMode = document.getElementById('exportTurboToggle').checked;
@@ -3999,7 +4073,13 @@
           if (!state.operationCancelled && pdf) {
             updateProgressOverlay({ subtitle: 'Finalizing PDF...', pct: 100 });
             await yieldToMain();
-            pdf.save(`${fileName}.pdf`);
+            try {
+              const pdfBlob = pdf.output('blob');
+              triggerBrowserDownload(pdfBlob, `${fileName}.pdf`);
+            } catch (_) {
+              pdf.save(`${fileName}.pdf`);
+            }
+            recordExportSaveCount(baseName, saveNum, 'pdf');
             const sec = ((performance.now() - progressStartTime) / 1000).toFixed(1);
             showToast(`Saved ${fileName}.pdf (${total} pages in ${sec}s)`);
           } else if (state.operationCancelled) {
@@ -4026,14 +4106,8 @@
               updateProgressOverlay({ subtitle: 'Packaging ZIP...', pct: 85 + Math.round(meta.percent * 0.15) });
             });
             if (!state.operationCancelled) {
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `${fileName}_images.zip`;
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
-              setTimeout(() => URL.revokeObjectURL(url), 1500);
+              triggerBrowserDownload(blob, `${fileName}_images.zip`);
+              recordExportSaveCount(baseName, saveNum, 'zip');
               const sec = ((performance.now() - progressStartTime) / 1000).toFixed(1);
               showToast(`Saved ${fileName}_images.zip (${total} images in ${sec}s)`);
             }

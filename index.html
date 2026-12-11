@@ -90,7 +90,7 @@
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
             </svg>
-            <span id="workspacePdfName" class="truncate">Untitled_Document</span>
+            <span id="workspacePdfName" class="truncate">RK pdf file</span>
           </button>
 
           <span id="workspacePageCount"
@@ -253,7 +253,7 @@
           class="px-2 py-1.5 rounded-xl hover:bg-indigo-500/10 text-left flex items-center gap-1.5 min-w-0 transition"
           title="Rename PDF">
           <span id="viewerPdfName"
-            class="text-xs sm:text-sm font-bold t-text truncate max-w-[78px] sm:max-w-[190px]">Untitled_Document</span>
+            class="text-xs sm:text-sm font-bold t-text truncate max-w-[78px] sm:max-w-[190px]">RK pdf file</span>
           <svg class="w-3.5 h-3.5 t-text-muted shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
@@ -1237,7 +1237,7 @@
 
         <div>
           <label class="block text-xs font-semibold t-text-muted mb-1.5">File Name</label>
-          <input type="text" id="exportFileName"
+          <input type="text" id="exportFileName" oninput="exportFileNameEdited = true"
             class="w-full t-input border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigo-500" />
         </div>
 
