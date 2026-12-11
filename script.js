@@ -59,11 +59,15 @@
         align: 'center',
         start: 1,
         format: 'simple',
+        fontSize: 16,
         skipFront: false,
         skipLast: false
       },
       crop: {
         sourceImg: null,
+        rawCanvas: null,
+        previewRawCanvas: null,
+        previewCache: {},
         fromCamera: false,
         rotation: 0,
         ratioKey: 'original',
@@ -158,13 +162,13 @@
     // 2. THEME MANAGEMENT
     // =========================================================================
     function initTheme() {
-      let saved = 'dark';
-      try { saved = localStorage.getItem('docuscan_theme') || 'dark'; } catch (_) {}
+      let saved = 'light';
+      try { saved = localStorage.getItem('docuscan_theme') || 'light'; } catch (_) {}
       applyTheme(saved);
     }
 
     function toggleTheme() {
-      const current = document.documentElement.getAttribute('data-theme') || 'dark';
+      const current = document.documentElement.getAttribute('data-theme') || 'light';
       const next = current === 'dark' ? 'light' : 'dark';
       applyTheme(next);
       try { localStorage.setItem('docuscan_theme', next); } catch (_) {}
@@ -461,6 +465,31 @@
       await startCameraStream();
     }
 
+    function drawCoveredCameraCrop(drawable, srcW, srcH, viewRatio) {
+      let sx = 0, sy = 0, sw = srcW, sh = srcH;
+      const srcRatio = srcW / Math.max(1, srcH);
+      if (viewRatio > 0.1 && Math.abs(srcRatio - viewRatio) > 0.01) {
+        if (srcRatio > viewRatio) {
+          sw = Math.max(1, Math.round(srcH * viewRatio));
+          sx = Math.max(0, Math.round((srcW - sw) / 2));
+        } else {
+          sh = Math.max(1, Math.round(srcW / viewRatio));
+          sy = Math.max(0, Math.round((srcH - sh) / 2));
+        }
+      }
+
+      const maxDim = 2800;
+      const scale = Math.min(1, maxDim / Math.max(sw, sh, 1));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(sw * scale));
+      c.height = Math.max(1, Math.round(sh * scale));
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(drawable, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.95);
+    }
+
     async function captureCameraPhoto() {
       const video = document.getElementById('cameraVideo');
       if (!video || !video.videoWidth) {
@@ -469,54 +498,54 @@
       }
 
       const captureBtn = document.getElementById('cameraCaptureBtn');
+      const beam = document.getElementById('cameraScannerBeam');
+      const flash = document.getElementById('cameraCaptureFlash');
+      const hint = document.getElementById('cameraScanHint');
       if (captureBtn) captureBtn.disabled = true;
+      if (beam) beam.classList.add('is-capturing');
+      if (flash) flash.classList.remove('hidden');
+      if (hint) hint.textContent = 'Scanning document...';
+
+      const rect = video.getBoundingClientRect();
+      const viewRatio = (rect.width && rect.height) ? (rect.width / rect.height) : 0.5;
 
       try {
-        let dataUrl = null;
         const track = state.cameraStream && state.cameraStream.getVideoTracks()[0];
+        const scanDelay = new Promise(r => setTimeout(r, 340));
 
-        // Prefer full-sensor hardware ImageCapture when available, with a quick timeout fallback to live video frame
-        if (track && track.readyState === 'live' && typeof window.ImageCapture === 'function') {
-          try {
-            const ic = new window.ImageCapture(track);
-            const blob = await Promise.race([
-              ic.takePhoto(),
-              new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 1400))
-            ]);
-            const bmp = await createImageBitmap(blob);
-            const maxDim = 2800;
-            const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height, 1));
-            const c = document.createElement('canvas');
-            c.width = Math.max(1, Math.round(bmp.width * scale));
-            c.height = Math.max(1, Math.round(bmp.height * scale));
-            const ctx = c.getContext('2d');
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
-            ctx.drawImage(bmp, 0, 0, c.width, c.height);
-            try { bmp.close(); } catch (_) {}
-            dataUrl = c.toDataURL('image/jpeg', 0.95);
-          } catch (_) {
-            dataUrl = null;
+        const grabFrame = async () => {
+          // Prefer full-sensor hardware ImageCapture when available, with a quick timeout fallback
+          if (track && track.readyState === 'live' && typeof window.ImageCapture === 'function') {
+            try {
+              const ic = new window.ImageCapture(track);
+              const blob = await Promise.race([
+                ic.takePhoto(),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 1400))
+              ]);
+              const bmp = await createImageBitmap(blob);
+              const url = drawCoveredCameraCrop(bmp, bmp.width, bmp.height, viewRatio);
+              try { bmp.close(); } catch (_) {}
+              return url;
+            } catch (_) {}
           }
-        }
+          return drawCoveredCameraCrop(video, video.videoWidth, video.videoHeight, viewRatio);
+        };
 
-        if (!dataUrl) {
-          const maxDim = 2800;
-          const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight, 1));
-          const c = document.createElement('canvas');
-          c.width = Math.max(1, Math.round(video.videoWidth * scale));
-          c.height = Math.max(1, Math.round(video.videoHeight * scale));
-          const ctx = c.getContext('2d');
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(video, 0, 0, c.width, c.height);
-          dataUrl = c.toDataURL('image/jpeg', 0.95);
-        }
-
+        const [dataUrl] = await Promise.all([
+          grabFrame().then(url => {
+            try { video.pause(); } catch (_) {}
+            return url;
+          }),
+          scanDelay
+        ]);
+        if (document.getElementById('cameraModal').classList.contains('hidden')) return;
         closeCameraModal();
         await openCropModeForCapture(dataUrl);
       } finally {
         if (captureBtn) captureBtn.disabled = false;
+        if (beam) beam.classList.remove('is-capturing');
+        if (flash) flash.classList.add('hidden');
+        if (hint) hint.textContent = 'Place document inside scanner light';
       }
     }
 
@@ -570,6 +599,42 @@
       }
     }
 
+    function clampPageNumberFontSize(val) {
+      const n = parseInt(val, 10);
+      if (!Number.isFinite(n)) return 16;
+      return Math.max(8, Math.min(48, n));
+    }
+
+    function syncPageNumberFontSizeUI(rawVal) {
+      const slider = document.getElementById('pnFontSize');
+      const valEl = document.getElementById('pnFontSizeValue');
+      const prevEl = document.getElementById('pnFontSizePreview');
+      if (!slider) return;
+      const fs = clampPageNumberFontSize(rawVal !== undefined ? rawVal : slider.value);
+      slider.value = fs;
+      if (valEl) valEl.textContent = `${fs} px`;
+      if (prevEl) {
+        const startNum = Math.max(1, parseInt(document.getElementById('pnStart')?.value, 10) || 1);
+        const fmt = document.getElementById('pnFormat')?.value || 'simple';
+        const total = Math.max(startNum, state.pages.length || 5);
+        let sample = String(startNum);
+        if (fmt === 'page') sample = `Page ${startNum}`;
+        else if (fmt === 'slash') sample = `${startNum} / ${total}`;
+        else if (fmt === 'pageOf') sample = `Page ${startNum} of ${total}`;
+        else if (fmt === 'dash') sample = `- ${startNum} -`;
+        else if (fmt === 'roman') sample = toRoman(startNum);
+        prevEl.textContent = sample;
+        prevEl.style.fontSize = `${fs}px`;
+      }
+    }
+
+    function nudgePageNumberFontSize(delta) {
+      const slider = document.getElementById('pnFontSize');
+      if (!slider) return;
+      const next = clampPageNumberFontSize((parseInt(slider.value, 10) || 16) + delta);
+      syncPageNumberFontSizeUI(next);
+    }
+
     function openPageNumberModal() {
       const pn = state.pageNumbers;
       document.getElementById('pnEnabled').checked = pn.enabled;
@@ -579,6 +644,7 @@
       document.getElementById('pnFormat').value = pn.format;
       document.getElementById('pnSkipFront').checked = pn.skipFront;
       document.getElementById('pnSkipLast').checked = pn.skipLast;
+      syncPageNumberFontSizeUI(pn.fontSize || 16);
       document.getElementById('pageNumberModal').classList.remove('hidden');
     }
 
@@ -593,6 +659,7 @@
         align: document.getElementById('pnAlign').value,
         start: Math.max(1, parseInt(document.getElementById('pnStart').value, 10) || 1),
         format: document.getElementById('pnFormat').value,
+        fontSize: clampPageNumberFontSize(document.getElementById('pnFontSize')?.value),
         skipFront: document.getElementById('pnSkipFront').checked,
         skipLast: document.getElementById('pnSkipLast').checked
       };
@@ -966,6 +1033,12 @@
 
       const emptyEl = document.getElementById('emptyState');
       const container = document.getElementById('pagesContainer');
+      const docTools = document.getElementById('workspaceDocTools');
+
+      if (docTools) {
+        docTools.classList.toggle('hidden', !count);
+        docTools.classList.toggle('flex', Boolean(count));
+      }
 
       if (!count) {
         emptyEl.classList.remove('hidden');
@@ -1156,6 +1229,18 @@
 
       const shouldShow = viewerOpen && state.pages.length > 0 && !brightnessOpen && !eraserOpen && !cropOpen;
       bar.classList.toggle('hidden', !shouldShow);
+      const brightBtn = document.getElementById('viewerBrightnessBtn');
+      if (brightBtn) {
+        brightBtn.className = brightnessOpen
+          ? 'px-2 sm:px-2.5 py-2 rounded-xl bg-sky-500/20 border border-sky-400 text-sky-400 text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition'
+          : 'px-2 sm:px-2.5 py-2 rounded-xl t-elevated border text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition';
+      }
+      const eraserBtn = document.getElementById('viewerEraserBtn');
+      if (eraserBtn) {
+        eraserBtn.className = eraserOpen
+          ? 'px-2 sm:px-2.5 py-2 rounded-xl bg-rose-500/20 border border-rose-400 text-rose-400 text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition'
+          : 'px-2 sm:px-2.5 py-2 rounded-xl t-elevated border text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition';
+      }
       if (shouldShow) {
         renderFilterTemplatesBar();
       }
@@ -1304,6 +1389,7 @@
       canvas.style.width = `${Math.floor(canvas.width * scale)}px`;
       canvas.style.height = `${Math.floor(canvas.height * scale)}px`;
       applyViewerZoomTransform(false);
+      renderViewerOverlays();
     }
 
     function initViewerStageObserver() {
@@ -1320,17 +1406,23 @@
       const headerEl = document.getElementById('viewerHeaderNum');
       const footerEl = document.getElementById('viewerFooterNum');
       const alignCls = state.pageNumbers.align === 'left' ? 'text-left' : state.pageNumbers.align === 'right' ? 'text-right' : 'text-center';
+      const canvas = document.getElementById('viewerCanvas');
+      const dispW = (canvas && (parseFloat(canvas.style.width) || canvas.clientWidth)) || 520;
+      const pnFontSize = clampPageNumberFontSize(state.pageNumbers.fontSize);
+      const overlayFs = Math.max(9, Math.round(dispW * (pnFontSize / 720)));
 
       if (pnText && (state.pageNumbers.position === 'header' || state.pageNumbers.position === 'both')) {
         headerEl.textContent = pnText;
-        headerEl.className = `absolute top-2 inset-x-4 text-xs sm:text-sm font-semibold text-slate-800 pointer-events-none ${alignCls}`;
+        headerEl.className = `absolute top-2 inset-x-4 font-semibold text-slate-800 pointer-events-none leading-tight ${alignCls}`;
+        headerEl.style.fontSize = `${overlayFs}px`;
       } else {
         headerEl.className = 'hidden';
       }
 
       if (pnText && (state.pageNumbers.position === 'footer' || state.pageNumbers.position === 'both')) {
         footerEl.textContent = pnText;
-        footerEl.className = `absolute bottom-2 inset-x-4 text-xs sm:text-sm font-semibold text-slate-800 pointer-events-none ${alignCls}`;
+        footerEl.className = `absolute bottom-2 inset-x-4 font-semibold text-slate-800 pointer-events-none leading-tight ${alignCls}`;
+        footerEl.style.fontSize = `${overlayFs}px`;
       } else {
         footerEl.className = 'hidden';
       }
@@ -1455,6 +1547,11 @@
     // =========================================================================
     // 8B. BULLETPROOF INTERACTIVE ERASER ENGINE
     // =========================================================================
+    function toggleEraserMode() {
+      if (eraserState.active) exitEraserMode(true);
+      else openEraserMode();
+    }
+
     function openEraserMode() {
       const page = state.pages[state.activePageIndex];
       if (!page) return;
@@ -2041,6 +2138,9 @@
 
     async function initCropSession(src, fromCamera, defaultEnhance, autoDetectOnOpen) {
       state.crop.sourceImg = await loadImage(src);
+      state.crop.rawCanvas = null;
+      state.crop.previewRawCanvas = null;
+      state.crop.previewCache = {};
       state.crop.fromCamera = fromCamera;
       state.crop.rotation = 0;
       state.crop.ratioKey = 'original';
@@ -2085,6 +2185,9 @@
       document.getElementById('cropView').classList.add('hidden');
       hideCropLoupe();
       state.crop.fromCamera = false;
+      state.crop.previewCache = {};
+      state.crop.rawCanvas = null;
+      state.crop.previewRawCanvas = null;
       syncViewerFilterTemplatesVisibility();
     }
 
@@ -2100,14 +2203,15 @@
       if (!['crystal', 'original', 'magic', 'bw'].includes(mode)) mode = 'crystal';
       state.crop.enhanceMode = mode;
       syncCropEnhanceButtons();
+      renderCropPreview();
     }
 
     function syncCropEnhanceButtons() {
       document.querySelectorAll('.crop-enhance-btn').forEach(btn => {
         const active = btn.dataset.enhance === state.crop.enhanceMode;
         btn.className = active
-          ? 'crop-enhance-btn shrink-0 px-3 py-1 rounded-xl bg-emerald-600 text-white border border-emerald-500 text-xs font-bold transition'
-          : 'crop-enhance-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition';
+          ? 'crop-enhance-btn shrink-0 pl-1.5 pr-3 py-1 rounded-xl bg-emerald-600 text-white border border-emerald-500 text-xs font-bold flex items-center gap-1.5 transition'
+          : 'crop-enhance-btn shrink-0 pl-1.5 pr-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition';
       });
     }
 
@@ -2191,21 +2295,99 @@
       const rawH = swap ? img.naturalWidth : img.naturalHeight;
       const maxWorkingDim = 3000;
       const scale = Math.min(1, maxWorkingDim / Math.max(rawW, rawH, 1));
-      const c = document.getElementById('cropCanvas');
-      c.width = Math.max(1, Math.round(rawW * scale));
-      c.height = Math.max(1, Math.round(rawH * scale));
-      const ctx = c.getContext('2d');
-      ctx.save();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, c.width, c.height);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.translate(c.width / 2, c.height / 2);
-      ctx.rotate((deg * Math.PI) / 180);
+
+      const rawCanvas = document.createElement('canvas');
+      rawCanvas.width = Math.max(1, Math.round(rawW * scale));
+      rawCanvas.height = Math.max(1, Math.round(rawH * scale));
+      const rctx = rawCanvas.getContext('2d');
+      rctx.save();
+      rctx.fillStyle = '#ffffff';
+      rctx.fillRect(0, 0, rawCanvas.width, rawCanvas.height);
+      rctx.imageSmoothingEnabled = true;
+      rctx.imageSmoothingQuality = 'high';
+      rctx.translate(rawCanvas.width / 2, rawCanvas.height / 2);
+      rctx.rotate((deg * Math.PI) / 180);
       const drawW = img.naturalWidth * scale;
       const drawH = img.naturalHeight * scale;
-      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
-      ctx.restore();
+      rctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+      rctx.restore();
+      state.crop.rawCanvas = rawCanvas;
+
+      const maxPreviewDim = 1500;
+      const prevScale = Math.min(1, maxPreviewDim / Math.max(rawCanvas.width, rawCanvas.height, 1));
+      const prevCanvas = document.createElement('canvas');
+      prevCanvas.width = Math.max(1, Math.round(rawCanvas.width * prevScale));
+      prevCanvas.height = Math.max(1, Math.round(rawCanvas.height * prevScale));
+      const pctx = prevCanvas.getContext('2d');
+      pctx.imageSmoothingEnabled = true;
+      pctx.imageSmoothingQuality = 'high';
+      pctx.drawImage(rawCanvas, 0, 0, prevCanvas.width, prevCanvas.height);
+      state.crop.previewRawCanvas = prevCanvas;
+
+      const c = document.getElementById('cropCanvas');
+      c.width = prevCanvas.width;
+      c.height = prevCanvas.height;
+      renderCropEnhanceThumbs();
+      renderCropPreview();
+    }
+
+    function renderCropEnhanceThumbs() {
+      const prevRaw = state.crop.previewRawCanvas;
+      if (!prevRaw) return;
+      const sample = document.createElement('canvas');
+      sample.width = 48;
+      sample.height = Math.max(36, Math.round((prevRaw.height / Math.max(1, prevRaw.width)) * 48));
+      const sctx = sample.getContext('2d');
+      sctx.imageSmoothingEnabled = true;
+      sctx.imageSmoothingQuality = 'high';
+      sctx.drawImage(prevRaw, 0, 0, sample.width, sample.height);
+
+      for (const mode of ['crystal', 'original', 'magic', 'bw']) {
+        const thumbCanvas = document.getElementById(`cropThumb_${mode}`);
+        if (!thumbCanvas) continue;
+        const work = document.createElement('canvas');
+        work.width = sample.width;
+        work.height = sample.height;
+        work.getContext('2d').drawImage(sample, 0, 0);
+        if (mode !== 'original') enhanceDocumentCanvas(work, mode);
+        const tctx = thumbCanvas.getContext('2d');
+        tctx.fillStyle = '#ffffff';
+        tctx.fillRect(0, 0, thumbCanvas.width, thumbCanvas.height);
+        const fitScale = Math.min(thumbCanvas.width / work.width, thumbCanvas.height / work.height);
+        const dw = work.width * fitScale;
+        const dh = work.height * fitScale;
+        tctx.drawImage(work, (thumbCanvas.width - dw) / 2, (thumbCanvas.height - dh) / 2, dw, dh);
+      }
+    }
+
+    function renderCropPreview() {
+      const prevRaw = state.crop.previewRawCanvas;
+      const c = document.getElementById('cropCanvas');
+      if (!prevRaw || !c) return;
+      if (c.width !== prevRaw.width || c.height !== prevRaw.height) {
+        c.width = prevRaw.width;
+        c.height = prevRaw.height;
+      }
+
+      const ctx = c.getContext('2d');
+      const mode = state.crop.enhanceMode || 'original';
+      const cacheKey = `${((state.crop.rotation % 360) + 360) % 360}_${mode}`;
+
+      if (mode === 'original') {
+        ctx.drawImage(prevRaw, 0, 0);
+      } else if (state.crop.previewCache && state.crop.previewCache[cacheKey]) {
+        ctx.drawImage(state.crop.previewCache[cacheKey], 0, 0);
+      } else {
+        const cached = document.createElement('canvas');
+        cached.width = prevRaw.width;
+        cached.height = prevRaw.height;
+        cached.getContext('2d').drawImage(prevRaw, 0, 0);
+        enhanceDocumentCanvas(cached, mode);
+        if (!state.crop.previewCache) state.crop.previewCache = {};
+        state.crop.previewCache[cacheKey] = cached;
+        ctx.drawImage(cached, 0, 0);
+      }
+
       fitCropCanvasToStage();
       updateCropOverlayUI();
     }
@@ -2332,7 +2514,7 @@
     }
 
     function autoDetectDocumentQuad(showFeedback = true) {
-      const c = document.getElementById('cropCanvas');
+      const c = state.crop.rawCanvas || document.getElementById('cropCanvas');
       if (!c || !c.width || !c.height) return false;
       let detected = null;
 
@@ -3113,8 +3295,8 @@
 
       const isMagic = mode === 'magic';
       const isBw = mode === 'bw';
-      const contrastBoost = isMagic ? 1.38 : 1.32;
-      const satBoost = isMagic ? 1.32 : 1.15;
+      const contrastBoost = isMagic ? 1.44 : 1.32;
+      const satBoost = isMagic ? 1.62 : 1.15;
 
       // 2. Illumination division + white-paper cleanup + ink contrast enhancement
       for (let y = 0; y < h; y++) {
@@ -3187,7 +3369,7 @@
             }
 
             // Gentle color vibrancy on stamps, signatures, and diagrams
-            if (chroma > 14 && satBoost > 1) {
+            if (chroma > 10 && satBoost > 1) {
               const lum2 = 0.299 * nr + 0.587 * ng + 0.114 * nb;
               nr = Math.max(0, Math.min(255, lum2 + (nr - lum2) * satBoost));
               ng = Math.max(0, Math.min(255, lum2 + (ng - lum2) * satBoost));
@@ -3259,7 +3441,7 @@
       if (applyBtn) applyBtn.disabled = true;
 
       try {
-        const srcCanvas = document.getElementById('cropCanvas');
+        const srcCanvas = state.crop.rawCanvas || document.getElementById('cropCanvas');
         const out = perspectiveWarpCanvas(srcCanvas, c, state.crop.aspectRatio);
         enhanceDocumentCanvas(out, state.crop.enhanceMode);
 
@@ -3640,17 +3822,21 @@
       if (decoded.close) decoded.close();
 
       if (pnText) {
-        const fs = Math.max(14, Math.round(w * 0.022));
+        const pnFontSize = clampPageNumberFontSize(state.pageNumbers.fontSize);
+        const fs = Math.max(8, Math.round(w * (pnFontSize / 720)));
+        ctx.save();
         ctx.font = `600 ${fs}px Inter, sans-serif`;
         ctx.fillStyle = '#1e293b';
         ctx.textAlign = state.pageNumbers.align;
+        ctx.textBaseline = 'middle';
         const tx = state.pageNumbers.align === 'left' ? w * 0.05 : state.pageNumbers.align === 'right' ? w * 0.95 : w * 0.5;
         if (state.pageNumbers.position === 'header' || state.pageNumbers.position === 'both') {
-          ctx.fillText(pnText, tx, h * 0.045);
+          ctx.fillText(pnText, tx, Math.max(fs * 0.75, h * 0.04));
         }
         if (state.pageNumbers.position === 'footer' || state.pageNumbers.position === 'both') {
-          ctx.fillText(pnText, tx, h * 0.965);
+          ctx.fillText(pnText, tx, Math.min(h - fs * 0.75, h * 0.96));
         }
+        ctx.restore();
       }
 
       return { imgData: sharedExportCanvas.toDataURL('image/jpeg', qCfg.jpeg), width: w, height: h };

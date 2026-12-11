@@ -1,4 +1,7 @@
-<!DOCTYPE html><html lang="en" data-theme="dark"><head>
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+
+<head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>DocuScan Studio — Image, Word &amp; PDF to PDF Converter</title>
@@ -9,7 +12,8 @@
   <!-- Inter Font -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap"
+    rel="stylesheet" />
 
   <!-- PDF.js v3.11.174 (in-thread worker script; no cross-origin workerSrc) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -24,10 +28,13 @@
 
   <link rel="stylesheet" href="style.css" />
 </head>
+
 <body class="min-h-screen t-app antialiased selection:bg-indigo-500/30">
 
   <!-- Hidden Multi-File Input (Mobile-safe explicit MIME types) -->
-  <input type="file" id="fileImportInput" multiple="" accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,image/gif,image/bmp,.docx,.txt" class="hidden" onchange="handleFileImport(event)" />
+  <input type="file" id="fileImportInput" multiple=""
+    accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,image/gif,image/bmp,.docx,.txt" class="hidden"
+    onchange="handleFileImport(event)" />
 
   <!-- Floating High-Contrast Eraser Cursor (position: fixed, z-70) -->
   <div id="eraserCursor" class="hidden rounded-full"></div>
@@ -36,41 +43,118 @@
   <!-- 1. WORKSPACE VIEW (GRID / LIST & BOTTOM FLOATING DOCK)                -->
   <!-- ===================================================================== -->
   <div id="workspaceView" class="min-h-screen flex flex-col">
-    <!-- Top Header: App Name + Theme Toggle | Page Count, Rename, Single Grid/List Toggle, Save -->
+    <!-- Top Header: App Name + Theme Toggle | Page Count, Rename, Page Number, Add Front Pg, Grid/List, Save -->
     <header class="sticky top-0 z-30 t-surface border-b backdrop-blur-md px-3 sm:px-5 py-3">
-      <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+      <div class="max-w-7xl mx-auto flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
         <!-- Left: Brand + Theme Toggle immediately after name -->
         <div class="flex items-center gap-2 min-w-0">
-          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center shadow-md shadow-indigo-600/25 shrink-0">
-            <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
+          <div
+            class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center shadow-md shadow-indigo-600/25 shrink-0">
+            <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+              <polyline points="14 2 14 8 20 8" />
+              <path d="M8 13h8" />
+              <path d="M8 17h5" />
+            </svg>
           </div>
           <h1 class="text-sm sm:text-base font-extrabold tracking-tight t-text truncate">DocuScan Studio</h1>
-          <button id="themeToggleBtn" onclick="toggleTheme()" class="p-2 rounded-xl t-elevated border transition shrink-0" title="Toggle Light / Dark Theme" aria-label="Toggle Light or Dark Theme">
-            <svg id="themeIconSun" class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-            <svg id="themeIconMoon" class="hidden w-4 h-4 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <button id="themeToggleBtn" onclick="toggleTheme()"
+            class="p-2 rounded-xl t-elevated border transition shrink-0" title="Toggle Light / Dark Theme"
+            aria-label="Toggle Light or Dark Theme">
+            <svg id="themeIconSun" class="hidden w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2" />
+              <path d="M12 20v2" />
+              <path d="m4.93 4.93 1.41 1.41" />
+              <path d="m17.66 17.66 1.41 1.41" />
+              <path d="M2 12h2" />
+              <path d="M20 12h2" />
+              <path d="m6.34 17.66-1.41 1.41" />
+              <path d="m19.07 4.93-1.41 1.41" />
+            </svg>
+            <svg id="themeIconMoon" class="w-4 h-4 text-indigo-600" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
           </button>
         </div>
 
-        <!-- Right: Page Count, Rename PDF, Single Grid/List Toggle Button, Save PDF -->
-        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <span id="workspacePageCount" class="hidden sm:inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-500/15 text-indigo-400 border border-indigo-500/25">
+        <!-- Right: Page Count, Rename PDF, Page Number, Add Front Pg, Grid/List Toggle, Save PDF -->
+        <div class="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 shrink-0">
+          <span id="workspacePageCount"
+            class="hidden sm:inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-500/15 text-indigo-400 border border-indigo-500/25">
             0 pages
           </span>
 
-          <button onclick="openRenameModal()" class="px-2.5 py-2 rounded-xl t-elevated border text-xs font-medium flex items-center gap-1.5 transition max-w-[125px] sm:max-w-[190px]" title="Rename PDF">
-            <svg class="w-3.5 h-3.5 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+          <button onclick="openRenameModal()"
+            class="px-2.5 py-2 rounded-xl t-elevated border text-xs font-medium flex items-center gap-1.5 transition max-w-[125px] sm:max-w-[190px]"
+            title="Rename PDF">
+            <svg class="w-3.5 h-3.5 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+            </svg>
             <span id="workspacePdfName" class="truncate">Untitled_Document</span>
           </button>
 
+          <div id="workspaceDocTools" class="hidden items-center gap-1.5 sm:gap-2">
+            <button onclick="openPageNumberModal()"
+              class="px-2.5 py-2 rounded-xl t-elevated border text-xs font-semibold flex items-center gap-1.5 transition"
+              title="Page Number Settings" aria-label="Page Number Settings">
+              <svg class="w-4 h-4 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="4" x2="20" y1="9" y2="9" />
+                <line x1="4" x2="20" y1="15" y2="15" />
+                <line x1="10" x2="8" y1="3" y2="21" />
+                <line x1="16" x2="14" y1="3" y2="21" />
+              </svg>
+              <span class="hidden lg:inline">Page Number</span>
+            </button>
+
+            <button onclick="openTemplateModal('front')"
+              class="px-2.5 py-2 rounded-xl t-elevated border text-xs font-semibold flex items-center gap-1.5 transition"
+              title="Add Front Pg" aria-label="Add Front Pg">
+              <svg class="w-4 h-4 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+              </svg>
+              <span class="hidden lg:inline">Add Front Pg</span>
+            </button>
+          </div>
+
           <!-- Single Combined Grid / List View Toggle Button -->
-          <button id="layoutToggleBtn" onclick="toggleLayoutMode()" class="px-2.5 py-2 rounded-xl t-elevated border text-xs font-semibold flex items-center gap-1.5 transition" title="Switch to List View" aria-label="Toggle Grid or List View">
-            <svg id="layoutIconGrid" class="w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
-            <svg id="layoutIconList" class="hidden w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>
+          <button id="layoutToggleBtn" onclick="toggleLayoutMode()"
+            class="px-2.5 py-2 rounded-xl t-elevated border text-xs font-semibold flex items-center gap-1.5 transition"
+            title="Switch to List View" aria-label="Toggle Grid or List View">
+            <svg id="layoutIconGrid" class="w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="7" height="7" x="3" y="3" rx="1" />
+              <rect width="7" height="7" x="14" y="3" rx="1" />
+              <rect width="7" height="7" x="14" y="14" rx="1" />
+              <rect width="7" height="7" x="3" y="14" rx="1" />
+            </svg>
+            <svg id="layoutIconList" class="hidden w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="8" x2="21" y1="6" y2="6" />
+              <line x1="8" x2="21" y1="12" y2="12" />
+              <line x1="8" x2="21" y1="18" y2="18" />
+              <line x1="3" x2="3.01" y1="6" y2="6" />
+              <line x1="3" x2="3.01" y1="12" y2="12" />
+              <line x1="3" x2="3.01" y1="18" y2="18" />
+            </svg>
             <span id="layoutToggleLabel" class="hidden sm:inline">Grid</span>
           </button>
 
-          <button onclick="openSaveModal()" class="px-3 sm:px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          <button onclick="openSaveModal()"
+            class="px-3 sm:px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+              <polyline points="17 21 17 13 7 13 7 21" />
+              <polyline points="7 3 7 8 15 8" />
+            </svg>
             <span class="hidden sm:inline">Save PDF</span>
           </button>
         </div>
@@ -80,20 +164,39 @@
     <!-- Main Workspace Area -->
     <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-5 pt-5 pb-28">
       <div id="emptyState" class="flex flex-col items-center justify-center text-center py-16 sm:py-24 px-4">
-        <div class="w-20 h-20 rounded-3xl bg-indigo-600/15 border border-indigo-500/25 flex items-center justify-center mb-5 shadow-inner">
-          <svg class="w-10 h-10 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 2H8.6c-.4 0-.8.2-1.1.5-.3.3-.5.7-.5 1.1v12.8c0 .4.2.8.5 1.1.3.3.7.5 1.1.5h9.8c.4 0 .8-.2 1.1-.5.3-.3.5-.7.5-1.1V6.5L15.5 2z"/><path d="M3 7.6v12.8c0 .4.2.8.5 1.1.3.3.7.5 1.1.5h9.8"/><path d="M15 2v5h5"/></svg>
+        <div
+          class="w-20 h-20 rounded-3xl bg-indigo-600/15 border border-indigo-500/25 flex items-center justify-center mb-5 shadow-inner">
+          <svg class="w-10 h-10 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path
+              d="M15.5 2H8.6c-.4 0-.8.2-1.1.5-.3.3-.5.7-.5 1.1v12.8c0 .4.2.8.5 1.1.3.3.7.5 1.1.5h9.8c.4 0 .8-.2 1.1-.5.3-.3.5-.7.5-1.1V6.5L15.5 2z" />
+            <path d="M3 7.6v12.8c0 .4.2.8.5 1.1.3.3.7.5 1.1.5h9.8" />
+            <path d="M15 2v5h5" />
+          </svg>
         </div>
         <h2 class="text-xl sm:text-2xl font-bold t-text mb-2">Create Your PDF in Seconds</h2>
         <p class="text-sm t-text-muted max-w-md mb-6">
-          Capture photos with your camera or import PDF, Images, and Word (.docx / .txt) files — or drag &amp; drop them right here. Reorder pages, crop borders, erase marks, apply filter templates, and export fast.
+          Capture photos with your camera or import PDF, Images, and Word (.docx / .txt) files — or drag &amp; drop them
+          right here. Reorder pages, crop borders, erase marks, apply filter templates, and export fast.
         </p>
         <div class="flex flex-wrap items-center justify-center gap-2.5">
-          <button onclick="triggerFileImport()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold flex items-center gap-2 shadow-lg shadow-indigo-600/25 transition">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+          <button onclick="triggerFileImport()"
+            class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold flex items-center gap-2 shadow-lg shadow-indigo-600/25 transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" x2="12" y1="3" y2="15" />
+            </svg>
             Import PDF, Images or Word
           </button>
-          <button onclick="loadSamplePages()" class="px-4 py-2.5 rounded-xl t-elevated border text-sm font-medium flex items-center gap-2 transition">
-            <svg class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+          <button onclick="loadSamplePages()"
+            class="px-4 py-2.5 rounded-xl t-elevated border text-sm font-medium flex items-center gap-2 transition">
+            <svg class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path
+                d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+            </svg>
             Load Sample Pages
           </button>
         </div>
@@ -103,13 +206,27 @@
     </main>
 
     <!-- Bottom Floating Action Dock (Camera & Import) -->
-    <div id="workspaceBottomDock" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 px-3 py-2.5 rounded-2xl t-surface border t-border-strong shadow-2xl flex items-center gap-2.5 backdrop-blur-md">
-      <button onclick="openCameraModal()" class="px-4 py-2.5 rounded-xl t-elevated border text-xs sm:text-sm font-semibold flex items-center gap-2 transition" title="Capture photo from camera">
-        <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+    <div id="workspaceBottomDock"
+      class="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 px-3 py-2.5 rounded-2xl t-surface border t-border-strong shadow-2xl flex items-center gap-2.5 backdrop-blur-md">
+      <button onclick="openCameraModal()"
+        class="px-4 py-2.5 rounded-xl t-elevated border text-xs sm:text-sm font-semibold flex items-center gap-2 transition"
+        title="Capture photo from camera">
+        <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+          <circle cx="12" cy="13" r="3" />
+        </svg>
         <span>Camera</span>
       </button>
-      <button onclick="triggerFileImport()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-lg shadow-indigo-600/25 transition" title="Import PDF, Images or Word files">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+      <button onclick="triggerFileImport()"
+        class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-lg shadow-indigo-600/25 transition"
+        title="Import PDF, Images or Word files">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" x2="12" y1="3" y2="15" />
+        </svg>
         <span>Import</span>
       </button>
     </div>
@@ -119,57 +236,138 @@
   <!-- 2. FULL-SCREEN PAGE VIEWER & EDITOR (z-40)                            -->
   <!-- ===================================================================== -->
   <div id="viewerView" class="hidden fixed inset-0 z-40 t-app flex flex-col">
-    <!-- Exact Top Bar Order: 1. Back -> 2. Rename PDF -> 3. Crop -> 4. Edit PDF -> 5. Save -> 6. Three Dots -->
-    <header class="t-surface border-b px-2.5 sm:px-4 py-2.5 flex items-center justify-between gap-2 shrink-0 relative z-40">
+    <!-- Exact Top Bar Order: 1. Back -> 2. Rename PDF -> 3. Crop -> 4. Eraser -> 5. Brightness -> 6. Save -> 7. Three Dots -->
+    <header
+      class="t-surface border-b px-2.5 sm:px-4 py-2.5 flex items-center justify-between gap-2 shrink-0 relative z-40">
       <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
-        <button onclick="closeViewer()" class="p-2 rounded-xl t-elevated border transition shrink-0" title="Back to Workspace">
-          <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+        <button onclick="closeViewer()" class="p-2 rounded-xl t-elevated border transition shrink-0"
+          title="Back to Workspace">
+          <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="m12 19-7-7 7-7" />
+            <path d="M19 12H5" />
+          </svg>
         </button>
 
-        <button onclick="openRenameModal()" class="px-2 py-1.5 rounded-xl hover:bg-indigo-500/10 text-left flex items-center gap-1.5 min-w-0 transition" title="Rename PDF">
-          <span id="viewerPdfName" class="text-xs sm:text-sm font-bold t-text truncate max-w-[92px] sm:max-w-[190px]">Untitled_Document</span>
-          <svg class="w-3.5 h-3.5 t-text-muted shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+        <button onclick="openRenameModal()"
+          class="px-2 py-1.5 rounded-xl hover:bg-indigo-500/10 text-left flex items-center gap-1.5 min-w-0 transition"
+          title="Rename PDF">
+          <span id="viewerPdfName"
+            class="text-xs sm:text-sm font-bold t-text truncate max-w-[78px] sm:max-w-[190px]">Untitled_Document</span>
+          <svg class="w-3.5 h-3.5 t-text-muted shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+          </svg>
         </button>
       </div>
 
       <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
-        <button onclick="openCropMode()" class="px-2 sm:px-2.5 py-2 rounded-xl t-elevated border text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition" title="Crop &amp; Enhance Page">
-          <svg class="w-4 h-4 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+        <button onclick="openCropMode()"
+          class="px-2 sm:px-2.5 py-2 rounded-xl t-elevated border text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition"
+          title="Crop &amp; Enhance Page">
+          <svg class="w-4 h-4 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+            <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+          </svg>
           <span>Crop</span>
         </button>
 
-        <button onclick="openEditPdfModal()" class="px-2.5 py-2 rounded-xl t-elevated border text-xs font-semibold flex items-center gap-1.5 transition" title="Edit PDF Page">
-          <svg class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-          <span class="hidden md:inline">Edit PDF</span>
+        <button id="viewerEraserBtn" onclick="toggleEraserMode()"
+          class="px-2 sm:px-2.5 py-2 rounded-xl t-elevated border text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition"
+          title="Eraser" aria-label="Eraser">
+          <svg class="w-4 h-4 text-rose-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21" />
+            <path d="M22 21H7" />
+            <path d="m5 11 9 9" />
+          </svg>
+          <span class="hidden sm:inline">Eraser</span>
         </button>
 
-        <button onclick="openSaveModal()" class="p-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 transition" title="Save / Export">
-          <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        <button id="viewerBrightnessBtn" onclick="toggleBrightnessPanel()"
+          class="px-2 sm:px-2.5 py-2 rounded-xl t-elevated border text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition"
+          title="Brightness &amp; Adjustments">
+          <svg class="w-4 h-4 text-sky-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 3v1" />
+            <path d="M12 20v1" />
+            <path d="M3 12h1" />
+            <path d="M20 12h1" />
+            <path d="m18.364 5.636-.707.707" />
+            <path d="m6.343 17.657-.707.707" />
+            <path d="m5.636 5.636.707.707" />
+            <path d="m17.657 17.657.707.707" />
+          </svg>
+          <span class="hidden sm:inline">Brightness</span>
+        </button>
+
+        <button onclick="openSaveModal()"
+          class="p-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 transition"
+          title="Save / Export">
+          <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+            <polyline points="17 21 17 13 7 13 7 21" />
+            <polyline points="7 3 7 8 15 8" />
+          </svg>
         </button>
 
         <div class="relative">
-          <button id="threeDotsBtn" onclick="toggleThreeDotsMenu(event)" class="p-2 rounded-xl t-elevated border transition" title="More Options">
-            <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+          <button id="threeDotsBtn" onclick="toggleThreeDotsMenu(event)"
+            class="p-2 rounded-xl t-elevated border transition" title="More Options">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="1" />
+              <circle cx="12" cy="5" r="1" />
+              <circle cx="12" cy="19" r="1" />
+            </svg>
           </button>
 
           <!-- Three Dots Dropdown (z-50) -->
-          <div id="threeDotsMenu" class="hidden absolute right-0 mt-2 w-56 rounded-2xl t-surface border t-border-strong shadow-2xl py-1.5 z-50">
-            <button onclick="closeThreeDotsMenu(); openPageNumberModal();" class="w-full px-4 py-2.5 text-left text-xs sm:text-sm t-text hover:bg-indigo-500/10 flex items-center gap-2.5 transition">
-              <svg class="w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/></svg>
-              Page Number Settings
+          <div id="threeDotsMenu"
+            class="hidden absolute right-0 mt-2 w-60 rounded-2xl t-surface border t-border-strong shadow-2xl py-1.5 z-50">
+            <button onclick="closeThreeDotsMenu(); openPageNumberModal();"
+              class="w-full px-4 py-2.5 text-left text-xs sm:text-sm t-text hover:bg-indigo-500/10 flex items-center gap-2.5 transition">
+              <svg class="w-4 h-4 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="4" x2="20" y1="9" y2="9" />
+                <line x1="4" x2="20" y1="15" y2="15" />
+                <line x1="10" x2="8" y1="3" y2="21" />
+                <line x1="16" x2="14" y1="3" y2="21" />
+              </svg>
+              <span>Page Number Settings</span>
             </button>
-            <button onclick="closeThreeDotsMenu(); openTemplateModal('front');" class="w-full px-4 py-2.5 text-left text-xs sm:text-sm t-text hover:bg-indigo-500/10 flex items-center gap-2.5 transition">
-              <svg class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-              Add Front Pg
+            <button onclick="closeThreeDotsMenu(); openTemplateModal('front');"
+              class="w-full px-4 py-2.5 text-left text-xs sm:text-sm t-text hover:bg-indigo-500/10 flex items-center gap-2.5 transition">
+              <svg class="w-4 h-4 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+              </svg>
+              <span>Add Front Pg</span>
             </button>
             <div class="my-1 border-t t-border"></div>
-            <button onclick="closeThreeDotsMenu(); toggleBrightnessPanel(true);" class="w-full px-4 py-2.5 text-left text-xs sm:text-sm t-text hover:bg-indigo-500/10 flex items-center gap-2.5 transition">
-              <svg class="w-4 h-4 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v1"/><path d="M12 20v1"/><path d="M3 12h1"/><path d="M20 12h1"/><path d="m18.364 5.636-.707.707"/><path d="m6.343 17.657-.707.707"/><path d="m5.636 5.636.707.707"/><path d="m17.657 17.657.707.707"/></svg>
-              Brightness
+            <button onclick="closeThreeDotsMenu(); openEditPdfModal();"
+              class="w-full px-4 py-2.5 text-left text-xs sm:text-sm t-text hover:bg-indigo-500/10 flex items-center gap-2.5 transition"
+              title="Edit PDF — Add Styled Text &amp; Page Tools">
+              <svg class="w-4 h-4 text-amber-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+              <span>Styled Text &amp; Page Tools</span>
             </button>
-            <button onclick="closeThreeDotsMenu(); openEraserMode();" class="w-full px-4 py-2.5 text-left text-xs sm:text-sm t-text hover:bg-indigo-500/10 flex items-center gap-2.5 transition">
-              <svg class="w-4 h-4 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
-              Eraser
+            <button onclick="closeThreeDotsMenu(); openEraserMode();"
+              class="w-full px-4 py-2.5 text-left text-xs sm:text-sm t-text hover:bg-indigo-500/10 flex items-center gap-2.5 transition">
+              <svg class="w-4 h-4 text-rose-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21" />
+                <path d="M22 21H7" />
+                <path d="m5 11 9 9" />
+              </svg>
+              <span>Eraser</span>
             </button>
           </div>
         </div>
@@ -177,45 +375,68 @@
     </header>
 
     <!-- Full-Screen Swipeable & Zoomable Page Stage (Fits 100% in Full Canvas) -->
-    <div id="viewerStage" class="viewer-draggable flex-1 min-h-0 w-full relative flex items-center justify-center overflow-hidden p-1 sm:p-2 select-none">
-      <button id="viewerPrevBtn" onclick="navigatePage(-1)" class="absolute left-2 sm:left-4 z-20 p-2.5 sm:p-3 rounded-full t-surface border t-border-strong shadow-xl disabled:opacity-25 disabled:cursor-not-allowed transition" title="Previous Page">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+    <div id="viewerStage"
+      class="viewer-draggable flex-1 min-h-0 w-full relative flex items-center justify-center overflow-hidden p-1 sm:p-2 select-none">
+      <button id="viewerPrevBtn" onclick="navigatePage(-1)"
+        class="absolute left-2 sm:left-4 z-20 p-2.5 sm:p-3 rounded-full t-surface border t-border-strong shadow-xl disabled:opacity-25 disabled:cursor-not-allowed transition"
+        title="Previous Page">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="m15 18-6-6 6-6" />
+        </svg>
       </button>
 
       <!-- Subtle floating directional drag / zoom hint pill -->
-      <div id="viewerDragHint" class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full bg-indigo-600/95 text-white text-xs font-bold shadow-xl backdrop-blur-sm pointer-events-none tracking-wide">
+      <div id="viewerDragHint"
+        class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full bg-indigo-600/95 text-white text-xs font-bold shadow-xl backdrop-blur-sm pointer-events-none tracking-wide">
         Next Page →
       </div>
 
-      <div id="viewerPageCard" class="relative inline-flex items-center justify-center rounded-xl overflow-visible shadow-2xl bg-white max-w-full max-h-full">
+      <div id="viewerPageCard"
+        class="relative inline-flex items-center justify-center rounded-xl overflow-visible shadow-2xl bg-white max-w-full max-h-full">
         <div class="relative inline-flex items-center justify-center rounded-xl overflow-hidden bg-white">
           <canvas id="viewerCanvas" class="block max-w-full max-h-full object-contain"></canvas>
-          <div id="viewerHeaderNum" class="hidden absolute top-2 inset-x-4 text-xs sm:text-sm font-semibold text-slate-800 pointer-events-none"></div>
-          <div id="viewerFooterNum" class="hidden absolute bottom-2 inset-x-4 text-xs sm:text-sm font-semibold text-slate-800 pointer-events-none"></div>
+          <div id="viewerHeaderNum"
+            class="hidden absolute top-2 inset-x-4 text-xs sm:text-sm font-semibold text-slate-800 pointer-events-none">
+          </div>
+          <div id="viewerFooterNum"
+            class="hidden absolute bottom-2 inset-x-4 text-xs sm:text-sm font-semibold text-slate-800 pointer-events-none">
+          </div>
         </div>
 
         <!-- Left Edge Drag-to-Zoom Handle (Drag Left/Outward = Zoom In, Drag Right/Inward = Zoom Out) -->
-        <div id="zoomEdgeLeft" class="pdf-zoom-edge -left-3" title="Drag outward (left) to Zoom In • Drag inward (right) to Zoom Out">
+        <div id="zoomEdgeLeft" class="pdf-zoom-edge -left-3"
+          title="Drag outward (left) to Zoom In • Drag inward (right) to Zoom Out">
           <div class="pdf-zoom-edge-bar"></div>
         </div>
         <!-- Right Edge Drag-to-Zoom Handle (Drag Right/Outward = Zoom In, Drag Left/Inward = Zoom Out) -->
-        <div id="zoomEdgeRight" class="pdf-zoom-edge -right-3" title="Drag outward (right) to Zoom In • Drag inward (left) to Zoom Out">
+        <div id="zoomEdgeRight" class="pdf-zoom-edge -right-3"
+          title="Drag outward (right) to Zoom In • Drag inward (left) to Zoom Out">
           <div class="pdf-zoom-edge-bar"></div>
         </div>
       </div>
 
-      <button id="viewerNextBtn" onclick="navigatePage(1)" class="absolute right-2 sm:right-4 z-20 p-2.5 sm:p-3 rounded-full t-surface border t-border-strong shadow-xl disabled:opacity-25 disabled:cursor-not-allowed transition" title="Next Page">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+      <button id="viewerNextBtn" onclick="navigatePage(1)"
+        class="absolute right-2 sm:right-4 z-20 p-2.5 sm:p-3 rounded-full t-surface border t-border-strong shadow-xl disabled:opacity-25 disabled:cursor-not-allowed transition"
+        title="Next Page">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="m9 18 6-6-6-6" />
+        </svg>
       </button>
 
       <!-- Bottom HUD: Page Indicator + Compact Zoom Level Badge & Reset -->
       <div class="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5">
-        <div class="px-3.5 py-1 rounded-full t-surface border t-border-strong text-xs font-bold shadow-lg pointer-events-none">
+        <div
+          class="px-3.5 py-1 rounded-full t-surface border t-border-strong text-xs font-bold shadow-lg pointer-events-none">
           <span id="viewerPageIndicator">Page 1 of 1</span>
         </div>
-        <div id="viewerZoomHud" class="hidden items-center gap-1 px-2 py-1 rounded-full t-surface border t-border-strong text-xs font-bold shadow-lg">
+        <div id="viewerZoomHud"
+          class="hidden items-center gap-1 px-2 py-1 rounded-full t-surface border t-border-strong text-xs font-bold shadow-lg">
           <span id="viewerZoomPercent" class="text-indigo-400 px-1">100%</span>
-          <button type="button" onclick="resetViewerZoom()" class="px-2 py-0.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold transition" title="Reset Zoom to 100%">Reset</button>
+          <button type="button" onclick="resetViewerZoom()"
+            class="px-2 py-0.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold transition"
+            title="Reset Zoom to 100%">Reset</button>
         </div>
       </div>
     </div>
@@ -228,11 +449,14 @@
           <span class="text-[10px] t-text-muted leading-tight">Templates</span>
         </div>
 
-        <div id="filterTemplatesStrip" class="filter-strip-scroll flex-1 flex items-center gap-2 overflow-x-auto py-0.5">
+        <div id="filterTemplatesStrip"
+          class="filter-strip-scroll flex-1 flex items-center gap-2 overflow-x-auto py-0.5">
           <!-- Populated dynamically with live mini previews -->
         </div>
 
-        <button type="button" onclick="applyFiltersToAllPages()" class="shrink-0 px-2.5 py-2 rounded-xl t-elevated border text-[11px] font-bold text-indigo-400 hover:text-indigo-300 transition" title="Apply current filter template to all PDF pages">
+        <button type="button" onclick="applyFiltersToAllPages()"
+          class="shrink-0 px-2.5 py-2 rounded-xl t-elevated border text-[11px] font-bold text-indigo-400 hover:text-indigo-300 transition"
+          title="Apply current filter template to all PDF pages">
           Apply All
         </button>
       </div>
@@ -242,35 +466,52 @@
     <div id="brightnessPanel" class="hidden t-surface border-t px-3 sm:px-4 py-3.5 shrink-0 z-30">
       <div class="max-w-2xl mx-auto space-y-3">
         <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-          <button onclick="selectFilterParam('brightness')" data-filter="brightness" class="filter-sub-btn px-2 py-2 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 bg-indigo-600 text-white transition"><span>Brightness</span></button>
-          <button onclick="selectFilterParam('contrast')" data-filter="contrast" class="filter-sub-btn px-2 py-2 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 t-elevated border transition"><span>Contrast</span></button>
-          <button onclick="selectFilterParam('darkness')" data-filter="darkness" class="filter-sub-btn px-2 py-2 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 t-elevated border transition"><span>Darkness</span></button>
-          <button onclick="selectFilterParam('colour')" data-filter="colour" class="filter-sub-btn px-2 py-2 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 t-elevated border transition"><span>Colour</span></button>
-          <button onclick="selectFilterParam('hue')" data-filter="hue" class="filter-sub-btn px-2 py-2 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 t-elevated border transition"><span>Hue</span></button>
-          <button onclick="selectFilterParam('sharpness')" data-filter="sharpness" class="filter-sub-btn px-2 py-2 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 t-elevated border transition"><span>Sharpness</span></button>
+          <button onclick="selectFilterParam('brightness')" data-filter="brightness"
+            class="filter-sub-btn px-2 py-2 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 bg-indigo-600 text-white transition"><span>Brightness</span></button>
+          <button onclick="selectFilterParam('contrast')" data-filter="contrast"
+            class="filter-sub-btn px-2 py-2 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 t-elevated border transition"><span>Contrast</span></button>
+          <button onclick="selectFilterParam('darkness')" data-filter="darkness"
+            class="filter-sub-btn px-2 py-2 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 t-elevated border transition"><span>Darkness</span></button>
+          <button onclick="selectFilterParam('colour')" data-filter="colour"
+            class="filter-sub-btn px-2 py-2 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 t-elevated border transition"><span>Colour</span></button>
+          <button onclick="selectFilterParam('hue')" data-filter="hue"
+            class="filter-sub-btn px-2 py-2 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 t-elevated border transition"><span>Hue</span></button>
+          <button onclick="selectFilterParam('sharpness')" data-filter="sharpness"
+            class="filter-sub-btn px-2 py-2 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 t-elevated border transition"><span>Sharpness</span></button>
         </div>
 
         <div class="flex items-center gap-3">
           <button onclick="nudgeFilter(-5)" class="p-2 rounded-xl t-elevated border transition" title="Decrease">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/></svg>
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="M5 12h14" />
+            </svg>
           </button>
           <div class="flex-1 space-y-1">
             <div class="flex justify-between text-xs font-semibold">
               <span id="activeFilterLabel" class="t-text-sec">Brightness</span>
               <span id="activeFilterValue" class="text-indigo-400 font-bold">100%</span>
             </div>
-            <input type="range" id="filterVolumeSlider" min="20" max="200" value="100" oninput="onFilterSliderInput(this.value)" class="volume-slider w-full cursor-pointer" />
+            <input type="range" id="filterVolumeSlider" min="20" max="200" value="100"
+              oninput="onFilterSliderInput(this.value)" class="volume-slider w-full cursor-pointer" />
           </div>
           <button onclick="nudgeFilter(5)" class="p-2 rounded-xl t-elevated border transition" title="Increase">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="M5 12h14" />
+              <path d="M12 5v14" />
+            </svg>
           </button>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <button onclick="resetActivePageFilters()" class="px-3 py-1.5 rounded-xl t-elevated border text-xs font-semibold transition">Reset</button>
+          <button onclick="resetActivePageFilters()"
+            class="px-3 py-1.5 rounded-xl t-elevated border text-xs font-semibold transition">Reset</button>
           <div class="flex items-center gap-2">
-            <button onclick="applyFiltersToAllPages()" class="px-3 py-1.5 rounded-xl t-elevated border text-xs text-indigo-400 font-semibold transition">Apply to All</button>
-            <button onclick="toggleBrightnessPanel(false)" class="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs text-white font-semibold transition">Apply to Page</button>
+            <button onclick="applyFiltersToAllPages()"
+              class="px-3 py-1.5 rounded-xl t-elevated border text-xs text-indigo-400 font-semibold transition">Apply to
+              All</button>
+            <button onclick="toggleBrightnessPanel(false)"
+              class="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs text-white font-semibold transition">Apply
+              to Page</button>
           </div>
         </div>
       </div>
@@ -282,56 +523,87 @@
         <!-- Row 1: Two Eraser Shapes (Round & Square) + Paper Fill Swatches -->
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
-            <button type="button" id="eraserShapeRoundBtn" onclick="setEraserShape('round')" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-indigo-600/20 transition">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8"/></svg>
+            <button type="button" id="eraserShapeRoundBtn" onclick="setEraserShape('round')"
+              class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-indigo-600/20 transition">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="12" cy="12" r="8" />
+              </svg>
               <span>Round</span>
             </button>
-            <button type="button" id="eraserShapeSquareBtn" onclick="setEraserShape('square')" class="px-3.5 py-2 rounded-xl t-elevated border text-xs font-bold flex items-center gap-2 transition">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="1.5"/></svg>
+            <button type="button" id="eraserShapeSquareBtn" onclick="setEraserShape('square')"
+              class="px-3.5 py-2 rounded-xl t-elevated border text-xs font-bold flex items-center gap-2 transition">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="4" y="4" width="16" height="16" rx="1.5" />
+              </svg>
               <span>Square</span>
             </button>
           </div>
 
           <div class="flex items-center gap-1.5">
             <span class="text-[11px] font-semibold t-text-muted mr-0.5 hidden sm:inline">Fill:</span>
-            <button type="button" onclick="setEraserColor('#ffffff')" data-eraser-color="#ffffff" class="eraser-swatch w-6 h-6 rounded-full bg-white border-2 border-indigo-500 shadow-sm transition" title="Pure White"></button>
-            <button type="button" onclick="setEraserColor('#f8fafc')" data-eraser-color="#f8fafc" class="eraser-swatch w-6 h-6 rounded-full bg-slate-50 border-2 border-slate-400/60 shadow-sm transition" title="Paper White"></button>
-            <button type="button" onclick="setEraserColor('#fefce8')" data-eraser-color="#fefce8" class="eraser-swatch w-6 h-6 rounded-full bg-yellow-50 border-2 border-slate-400/60 shadow-sm transition" title="Cream Paper"></button>
-            <label class="w-6 h-6 rounded-full overflow-hidden border-2 border-slate-400/70 cursor-pointer flex items-center justify-center bg-gradient-to-tr from-indigo-500 via-rose-400 to-amber-300" title="Custom Eraser Color">
-              <input type="color" id="eraserColorPicker" value="#ffffff" oninput="setEraserColor(this.value)" class="opacity-0 w-full h-full cursor-pointer" />
+            <button type="button" onclick="setEraserColor('#ffffff')" data-eraser-color="#ffffff"
+              class="eraser-swatch w-6 h-6 rounded-full bg-white border-2 border-indigo-500 shadow-sm transition"
+              title="Pure White"></button>
+            <button type="button" onclick="setEraserColor('#f8fafc')" data-eraser-color="#f8fafc"
+              class="eraser-swatch w-6 h-6 rounded-full bg-slate-50 border-2 border-slate-400/60 shadow-sm transition"
+              title="Paper White"></button>
+            <button type="button" onclick="setEraserColor('#fefce8')" data-eraser-color="#fefce8"
+              class="eraser-swatch w-6 h-6 rounded-full bg-yellow-50 border-2 border-slate-400/60 shadow-sm transition"
+              title="Cream Paper"></button>
+            <label
+              class="w-6 h-6 rounded-full overflow-hidden border-2 border-slate-400/70 cursor-pointer flex items-center justify-center bg-gradient-to-tr from-indigo-500 via-rose-400 to-amber-300"
+              title="Custom Eraser Color">
+              <input type="color" id="eraserColorPicker" value="#ffffff" oninput="setEraserColor(this.value)"
+                class="opacity-0 w-full h-full cursor-pointer" />
             </label>
           </div>
         </div>
 
         <!-- Row 2: Volume-Style Eraser Size Controller -->
         <div class="flex items-center gap-3">
-          <button type="button" onclick="nudgeEraserSize(-6)" class="p-2 rounded-xl t-elevated border transition" title="Decrease Eraser Size">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/></svg>
+          <button type="button" onclick="nudgeEraserSize(-6)" class="p-2 rounded-xl t-elevated border transition"
+            title="Decrease Eraser Size">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="M5 12h14" />
+            </svg>
           </button>
           <div class="flex-1 space-y-1">
             <div class="flex items-center justify-between text-xs font-semibold">
               <div class="flex items-center gap-2">
                 <span class="t-text-sec">Eraser Size</span>
-                <span id="eraserSizePreviewDot" class="inline-block bg-indigo-400 rounded-full transition-all" style="width: 12px; height: 12px;"></span>
+                <span id="eraserSizePreviewDot" class="inline-block bg-indigo-400 rounded-full transition-all"
+                  style="width: 12px; height: 12px;"></span>
               </div>
               <span id="eraserSizeValue" class="text-indigo-400 font-bold">28 px</span>
             </div>
-            <input type="range" id="eraserVolumeSlider" min="4" max="120" value="28" oninput="onEraserSizeInput(this.value)" class="volume-slider w-full cursor-pointer" />
+            <input type="range" id="eraserVolumeSlider" min="4" max="120" value="28"
+              oninput="onEraserSizeInput(this.value)" class="volume-slider w-full cursor-pointer" />
           </div>
-          <button type="button" onclick="nudgeEraserSize(6)" class="p-2 rounded-xl t-elevated border transition" title="Increase Eraser Size">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          <button type="button" onclick="nudgeEraserSize(6)" class="p-2 rounded-xl t-elevated border transition"
+            title="Increase Eraser Size">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="M5 12h14" />
+              <path d="M12 5v14" />
+            </svg>
           </button>
         </div>
 
         <!-- Row 3: Undo, Cancel, Apply / Done -->
         <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <button type="button" id="eraserUndoBtn" onclick="undoEraserStroke()" disabled="" class="px-3 py-1.5 rounded-xl t-elevated border text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed transition">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+          <button type="button" id="eraserUndoBtn" onclick="undoEraserStroke()" disabled=""
+            class="px-3 py-1.5 rounded-xl t-elevated border text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 7v6h6" />
+              <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+            </svg>
             <span id="eraserUndoLabel">Undo</span>
           </button>
           <div class="flex items-center gap-2">
-            <button type="button" onclick="exitEraserMode(true)" class="px-3.5 py-1.5 rounded-xl t-elevated border text-xs font-semibold transition">Cancel</button>
-            <button type="button" onclick="applyEraserStrokes()" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs text-white font-bold shadow-md shadow-emerald-600/20 transition">Apply / Done</button>
+            <button type="button" onclick="exitEraserMode(true)"
+              class="px-3.5 py-1.5 rounded-xl t-elevated border text-xs font-semibold transition">Cancel</button>
+            <button type="button" onclick="applyEraserStrokes()"
+              class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs text-white font-bold shadow-md shadow-emerald-600/20 transition">Apply
+              / Done</button>
           </div>
         </div>
       </div>
@@ -342,62 +614,105 @@
   <!-- 3. FREE-CORNER PERSPECTIVE CROP & CRYSTAL CLEAR DOCUMENT MODE (z-50)  -->
   <!-- ===================================================================== -->
   <div id="cropView" class="hidden fixed inset-0 z-50 h-[100dvh] bg-slate-950 text-white flex flex-col select-none">
-    <header class="bg-slate-900 border-b border-slate-800 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0">
+    <header
+      class="bg-slate-900 border-b border-slate-800 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 min-w-0">
-        <button id="cropBackBtn" onclick="handleCropBack()" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition">
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+        <button id="cropBackBtn" onclick="handleCropBack()"
+          class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="m12 19-7-7 7-7" />
+            <path d="M19 12H5" />
+          </svg>
           <span id="cropBackLabel">Back</span>
         </button>
         <span id="cropViewTitle" class="text-xs sm:text-sm font-bold text-slate-100 truncate">Adjust Corners</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
-        <button type="button" onclick="resetCropCorners()" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition">
+        <button type="button" onclick="resetCropCorners()"
+          class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition">
           Full
         </button>
-        <button type="button" onclick="setCropRatio('original', true)" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-500/40 text-indigo-300 text-xs font-semibold transition">
+        <button type="button" onclick="setCropRatio('original', true)"
+          class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-500/40 text-indigo-300 text-xs font-semibold transition">
           Auto Detect
         </button>
       </div>
     </header>
 
-    <div id="cropStage" class="flex-1 min-h-0 relative flex items-center justify-center p-5 sm:p-7 overflow-hidden touch-none">
+    <div id="cropStage"
+      class="flex-1 min-h-0 relative flex items-center justify-center p-5 sm:p-7 overflow-hidden touch-none">
       <div id="cropContainer" class="relative inline-flex items-center justify-center select-none touch-none">
         <canvas id="cropCanvas" class="block rounded-lg shadow-2xl bg-white"></canvas>
 
         <!-- SVG Quadrilateral Perspective Mask & Grid -->
-        <svg id="cropOverlaySvg" class="absolute inset-0 w-full h-full overflow-visible touch-none" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+        <svg id="cropOverlaySvg" class="absolute inset-0 w-full h-full overflow-visible touch-none"
+          viewBox="0 0 1000 1000" preserveAspectRatio="none">
           <path id="cropMaskPath" fill="rgba(2, 6, 23, 0.62)" fill-rule="evenodd" class="pointer-events-none" />
           <polygon id="cropQuadFill" fill="rgba(56, 189, 248, 0.08)" class="cursor-move pointer-events-auto" />
-          <line id="cropGridH1" stroke="rgba(255, 255, 255, 0.32)" stroke-width="1" vector-effect="non-scaling-stroke" class="pointer-events-none" />
-          <line id="cropGridH2" stroke="rgba(255, 255, 255, 0.32)" stroke-width="1" vector-effect="non-scaling-stroke" class="pointer-events-none" />
-          <line id="cropGridV1" stroke="rgba(255, 255, 255, 0.32)" stroke-width="1" vector-effect="non-scaling-stroke" class="pointer-events-none" />
-          <line id="cropGridV2" stroke="rgba(255, 255, 255, 0.32)" stroke-width="1" vector-effect="non-scaling-stroke" class="pointer-events-none" />
-          <polygon id="cropQuadOutline" fill="none" stroke="#38bdf8" stroke-width="2.5" vector-effect="non-scaling-stroke" class="pointer-events-none" />
+          <line id="cropGridH1" stroke="rgba(255, 255, 255, 0.32)" stroke-width="1" vector-effect="non-scaling-stroke"
+            class="pointer-events-none" />
+          <line id="cropGridH2" stroke="rgba(255, 255, 255, 0.32)" stroke-width="1" vector-effect="non-scaling-stroke"
+            class="pointer-events-none" />
+          <line id="cropGridV1" stroke="rgba(255, 255, 255, 0.32)" stroke-width="1" vector-effect="non-scaling-stroke"
+            class="pointer-events-none" />
+          <line id="cropGridV2" stroke="rgba(255, 255, 255, 0.32)" stroke-width="1" vector-effect="non-scaling-stroke"
+            class="pointer-events-none" />
+          <polygon id="cropQuadOutline" fill="none" stroke="#38bdf8" stroke-width="2.5"
+            vector-effect="non-scaling-stroke" class="pointer-events-none" />
         </svg>
 
         <!-- 4 Independent Free Corner Handles + 4 Edge Handles -->
-        <div class="crop-handle crop-corner-handle cursor-nwse-resize" data-handle="tl" title="Drag Top-Left Corner"></div>
-        <div class="crop-handle crop-edge-handle crop-edge-h cursor-ns-resize" data-handle="t" title="Drag Top Edge"></div>
-        <div class="crop-handle crop-corner-handle cursor-nesw-resize" data-handle="tr" title="Drag Top-Right Corner"></div>
-        <div class="crop-handle crop-edge-handle crop-edge-v cursor-ew-resize" data-handle="r" title="Drag Right Edge"></div>
-        <div class="crop-handle crop-corner-handle cursor-nwse-resize" data-handle="br" title="Drag Bottom-Right Corner"></div>
-        <div class="crop-handle crop-edge-handle crop-edge-h cursor-ns-resize" data-handle="b" title="Drag Bottom Edge"></div>
-        <div class="crop-handle crop-corner-handle cursor-nesw-resize" data-handle="bl" title="Drag Bottom-Left Corner"></div>
-        <div class="crop-handle crop-edge-handle crop-edge-v cursor-ew-resize" data-handle="l" title="Drag Left Edge"></div>
+        <div class="crop-handle crop-corner-handle cursor-nwse-resize" data-handle="tl" title="Drag Top-Left Corner">
+        </div>
+        <div class="crop-handle crop-edge-handle crop-edge-h cursor-ns-resize" data-handle="t" title="Drag Top Edge">
+        </div>
+        <div class="crop-handle crop-corner-handle cursor-nesw-resize" data-handle="tr" title="Drag Top-Right Corner">
+        </div>
+        <div class="crop-handle crop-edge-handle crop-edge-v cursor-ew-resize" data-handle="r" title="Drag Right Edge">
+        </div>
+        <div class="crop-handle crop-corner-handle cursor-nwse-resize" data-handle="br"
+          title="Drag Bottom-Right Corner"></div>
+        <div class="crop-handle crop-edge-handle crop-edge-h cursor-ns-resize" data-handle="b" title="Drag Bottom Edge">
+        </div>
+        <div class="crop-handle crop-corner-handle cursor-nesw-resize" data-handle="bl" title="Drag Bottom-Left Corner">
+        </div>
+        <div class="crop-handle crop-edge-handle crop-edge-v cursor-ew-resize" data-handle="l" title="Drag Left Edge">
+        </div>
       </div>
 
       <!-- Precision Magnifier Loupe while dragging corners -->
-      <canvas id="cropLoupe" width="144" height="144" class="hidden fixed z-50 w-28 h-28 sm:w-32 sm:h-32 rounded-full border-2 border-sky-400 shadow-2xl pointer-events-none bg-slate-900"></canvas>
+      <canvas id="cropLoupe" width="144" height="144"
+        class="hidden fixed z-50 w-28 h-28 sm:w-32 sm:h-32 rounded-full border-2 border-sky-400 shadow-2xl pointer-events-none bg-slate-900"></canvas>
     </div>
 
     <!-- Document Clarity / Enhancement Mode Strip -->
     <div class="bg-slate-900/95 border-t border-slate-800 px-3 sm:px-4 py-2 shrink-0">
       <div class="max-w-3xl mx-auto flex items-center gap-1.5 overflow-x-auto pb-0.5">
         <span class="text-[11px] font-semibold text-slate-400 shrink-0 mr-1">Document:</span>
-        <button type="button" onclick="setCropEnhanceMode('crystal')" data-enhance="crystal" class="crop-enhance-btn shrink-0 px-3 py-1 rounded-xl bg-emerald-600 text-white border border-emerald-500 text-xs font-bold transition">Crystal Clear</button>
-        <button type="button" onclick="setCropEnhanceMode('original')" data-enhance="original" class="crop-enhance-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">Original</button>
-        <button type="button" onclick="setCropEnhanceMode('magic')" data-enhance="magic" class="crop-enhance-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">Magic Color</button>
-        <button type="button" onclick="setCropEnhanceMode('bw')" data-enhance="bw" class="crop-enhance-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">B&amp;W Doc</button>
+        <button type="button" onclick="setCropEnhanceMode('crystal')" data-enhance="crystal"
+          class="crop-enhance-btn shrink-0 pl-1.5 pr-3 py-1 rounded-xl bg-emerald-600 text-white border border-emerald-500 text-xs font-bold flex items-center gap-1.5 transition">
+          <canvas id="cropThumb_crystal" width="24" height="30"
+            class="w-5 h-6 rounded border border-white/25 bg-white shrink-0 pointer-events-none"></canvas>
+          <span>Crystal Clear</span>
+        </button>
+        <button type="button" onclick="setCropEnhanceMode('original')" data-enhance="original"
+          class="crop-enhance-btn shrink-0 pl-1.5 pr-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+          <canvas id="cropThumb_original" width="24" height="30"
+            class="w-5 h-6 rounded border border-white/20 bg-white shrink-0 pointer-events-none"></canvas>
+          <span>Original</span>
+        </button>
+        <button type="button" onclick="setCropEnhanceMode('magic')" data-enhance="magic"
+          class="crop-enhance-btn shrink-0 pl-1.5 pr-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+          <canvas id="cropThumb_magic" width="24" height="30"
+            class="w-5 h-6 rounded border border-white/20 bg-white shrink-0 pointer-events-none"></canvas>
+          <span>Magic Color</span>
+        </button>
+        <button type="button" onclick="setCropEnhanceMode('bw')" data-enhance="bw"
+          class="crop-enhance-btn shrink-0 pl-1.5 pr-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+          <canvas id="cropThumb_bw" width="24" height="30"
+            class="w-5 h-6 rounded border border-white/20 bg-white shrink-0 pointer-events-none"></canvas>
+          <span>B&amp;W Doc</span>
+        </button>
       </div>
     </div>
 
@@ -405,25 +720,46 @@
     <div class="bg-slate-900/95 border-t border-slate-800/80 px-3 sm:px-4 py-2 shrink-0">
       <div class="max-w-3xl mx-auto flex items-center gap-1.5 overflow-x-auto pb-0.5">
         <span class="text-[11px] font-semibold text-slate-400 shrink-0 mr-1">Crop:</span>
-        <button type="button" onclick="setCropRatio('original')" data-ratio="original" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-indigo-600 text-white border border-indigo-500 text-xs font-bold transition">Free Corner</button>
-        <button type="button" onclick="setCropRatio('a4')" data-ratio="a4" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">A4</button>
-        <button type="button" onclick="setCropRatio('letter')" data-ratio="letter" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">Letter</button>
-        <button type="button" onclick="setCropRatio('1:1')" data-ratio="1:1" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">1:1</button>
-        <button type="button" onclick="setCropRatio('4:3')" data-ratio="4:3" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">4:3</button>
-        <button type="button" onclick="setCropRatio('3:4')" data-ratio="3:4" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">3:4</button>
-        <button type="button" onclick="setCropRatio('16:9')" data-ratio="16:9" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">16:9</button>
-        <button type="button" onclick="setCropRatio('9:16')" data-ratio="9:16" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">9:16</button>
-        <button type="button" onclick="setCropRatio('idcard')" data-ratio="idcard" class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">ID Card</button>
+        <button type="button" onclick="setCropRatio('original')" data-ratio="original"
+          class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-indigo-600 text-white border border-indigo-500 text-xs font-bold transition">Free
+          Corner</button>
+        <button type="button" onclick="setCropRatio('a4')" data-ratio="a4"
+          class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">A4</button>
+        <button type="button" onclick="setCropRatio('letter')" data-ratio="letter"
+          class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">Letter</button>
+        <button type="button" onclick="setCropRatio('1:1')" data-ratio="1:1"
+          class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">1:1</button>
+        <button type="button" onclick="setCropRatio('4:3')" data-ratio="4:3"
+          class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">4:3</button>
+        <button type="button" onclick="setCropRatio('3:4')" data-ratio="3:4"
+          class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">3:4</button>
+        <button type="button" onclick="setCropRatio('16:9')" data-ratio="16:9"
+          class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">16:9</button>
+        <button type="button" onclick="setCropRatio('9:16')" data-ratio="9:16"
+          class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">9:16</button>
+        <button type="button" onclick="setCropRatio('idcard')" data-ratio="idcard"
+          class="crop-ratio-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">ID
+          Card</button>
       </div>
     </div>
 
-    <footer class="bg-slate-900 border-t border-slate-800 px-3 sm:px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 shrink-0">
+    <footer
+      class="bg-slate-900 border-t border-slate-800 px-3 sm:px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2">
-        <button type="button" onclick="rotateCropCanvas(-90)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">↺ Left</button>
-        <button type="button" onclick="rotateCropCanvas(90)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">↻ Right</button>
+        <button type="button" onclick="rotateCropCanvas(-90)"
+          class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">↺
+          Left</button>
+        <button type="button" onclick="rotateCropCanvas(90)"
+          class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">↻
+          Right</button>
       </div>
-      <button id="applyCropBtn" type="button" onclick="applyCropAndProceed()" class="px-5 sm:px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-emerald-600/25 flex items-center gap-1.5 transition">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+      <button id="applyCropBtn" type="button" onclick="applyCropAndProceed()"
+        class="px-5 sm:px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-emerald-600/25 flex items-center gap-1.5 transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+          <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+        </svg>
         <span>Crop</span>
       </button>
     </footer>
@@ -434,28 +770,41 @@
   <!-- ===================================================================== -->
 
   <!-- EDIT PDF MODAL (ADD STYLED TEXT + QUICK PAGE ACTIONS) -->
-  <div id="editPdfModal" class="hidden fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+  <div id="editPdfModal"
+    class="hidden fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
     <div class="t-surface border t-border-strong rounded-3xl w-full max-w-4xl overflow-hidden shadow-2xl my-auto">
       <div class="px-5 py-3.5 border-b t-border flex items-center justify-between gap-2">
         <h3 class="font-bold t-text text-sm sm:text-base">Edit PDF — Add Styled Text &amp; Page Tools</h3>
         <button onclick="closeEditPdfModal()" class="p-1.5 rounded-lg t-elevated transition">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
         </button>
       </div>
 
       <!-- Quick Page Actions Bar -->
       <div class="px-5 py-2.5 border-b t-border flex flex-wrap items-center gap-2">
-        <button onclick="quickRotateActivePage(-90)" class="px-3 py-1.5 rounded-xl t-elevated border text-xs font-semibold transition">↺ Rotate Left</button>
-        <button onclick="quickRotateActivePage(90)" class="px-3 py-1.5 rounded-xl t-elevated border text-xs font-semibold transition">↻ Rotate Right</button>
-        <button onclick="duplicateActivePage(); closeEditPdfModal();" class="px-3 py-1.5 rounded-xl t-elevated border text-xs font-semibold transition">Duplicate Page</button>
-        <button id="reeditTemplateBtn" onclick="closeEditPdfModal(); reeditActiveTemplatePage();" class="hidden px-3 py-1.5 rounded-xl bg-indigo-600/20 border border-indigo-500/40 text-indigo-400 text-xs font-semibold transition">Edit Template</button>
-        <button onclick="closeEditPdfModal(); deleteActivePage();" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400 text-xs font-semibold ml-auto transition">Delete Page</button>
+        <button onclick="quickRotateActivePage(-90)"
+          class="px-3 py-1.5 rounded-xl t-elevated border text-xs font-semibold transition">↺ Rotate Left</button>
+        <button onclick="quickRotateActivePage(90)"
+          class="px-3 py-1.5 rounded-xl t-elevated border text-xs font-semibold transition">↻ Rotate Right</button>
+        <button onclick="duplicateActivePage(); closeEditPdfModal();"
+          class="px-3 py-1.5 rounded-xl t-elevated border text-xs font-semibold transition">Duplicate Page</button>
+        <button id="reeditTemplateBtn" onclick="closeEditPdfModal(); reeditActiveTemplatePage();"
+          class="hidden px-3 py-1.5 rounded-xl bg-indigo-600/20 border border-indigo-500/40 text-indigo-400 text-xs font-semibold transition">Edit
+          Template</button>
+        <button onclick="closeEditPdfModal(); deleteActivePage();"
+          class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400 text-xs font-semibold ml-auto transition">Delete
+          Page</button>
       </div>
 
       <div class="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-2 gap-4">
         <!-- Left: Live Interactive Preview Canvas -->
-        <div class="flex flex-col items-center justify-center rounded-2xl bg-slate-950/70 border t-border p-3 min-h-[300px] max-h-[520px] overflow-hidden">
-          <canvas id="editTextPreviewCanvas" class="max-w-full max-h-[480px] object-contain rounded-lg shadow-xl bg-white cursor-crosshair"></canvas>
+        <div
+          class="flex flex-col items-center justify-center rounded-2xl bg-slate-950/70 border t-border p-3 min-h-[300px] max-h-[520px] overflow-hidden">
+          <canvas id="editTextPreviewCanvas"
+            class="max-w-full max-h-[480px] object-contain rounded-lg shadow-xl bg-white cursor-crosshair"></canvas>
           <span class="text-[11px] t-text-muted mt-2">Click or drag on preview to position text</span>
         </div>
 
@@ -463,7 +812,8 @@
         <div class="space-y-3">
           <div>
             <label class="block text-xs font-semibold t-text-muted mb-1">Text Content</label>
-            <input id="editTextInput" type="text" placeholder="Type text to place on page..." class="w-full t-input border rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-500" />
+            <input id="editTextInput" type="text" placeholder="Type text to place on page..."
+              class="w-full t-input border rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-500" />
           </div>
 
           <div class="grid grid-cols-2 gap-2.5">
@@ -481,110 +831,190 @@
             </div>
             <div>
               <label class="block text-xs font-semibold t-text-muted mb-1">Font Size (12–160)</label>
-              <input id="editFontSize" type="number" min="12" max="160" value="44" class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm" />
+              <input id="editFontSize" type="number" min="12" max="160" value="44"
+                class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm" />
             </div>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
             <div class="flex items-center rounded-xl overflow-hidden border t-border-strong">
-              <button type="button" id="btnTextBold" class="px-3.5 py-2 text-xs font-bold t-elevated transition">B</button>
-              <button type="button" id="btnTextItalic" class="px-3.5 py-2 text-xs italic t-elevated border-x t-border-strong transition">I</button>
-              <button type="button" id="btnTextUnderline" class="px-3.5 py-2 text-xs underline t-elevated transition">U</button>
+              <button type="button" id="btnTextBold"
+                class="px-3.5 py-2 text-xs font-bold t-elevated transition">B</button>
+              <button type="button" id="btnTextItalic"
+                class="px-3.5 py-2 text-xs italic t-elevated border-x t-border-strong transition">I</button>
+              <button type="button" id="btnTextUnderline"
+                class="px-3.5 py-2 text-xs underline t-elevated transition">U</button>
             </div>
 
             <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl t-elevated border text-xs cursor-pointer">
               <span>Text</span>
-              <input id="editTextColor" type="color" value="#0f172a" class="w-5 h-5 rounded cursor-pointer border-0 bg-transparent" />
+              <input id="editTextColor" type="color" value="#0f172a"
+                class="w-5 h-5 rounded cursor-pointer border-0 bg-transparent" />
             </label>
 
             <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl t-elevated border text-xs cursor-pointer">
               <span>BG</span>
-              <input id="editTextBgColor" type="color" value="#fef08a" class="w-5 h-5 rounded cursor-pointer border-0 bg-transparent" />
+              <input id="editTextBgColor" type="color" value="#fef08a"
+                class="w-5 h-5 rounded cursor-pointer border-0 bg-transparent" />
             </label>
 
-            <button type="button" id="btnTextBgToggle" class="px-3 py-2 rounded-xl t-elevated border text-xs font-semibold transition">BG: Off</button>
+            <button type="button" id="btnTextBgToggle"
+              class="px-3 py-2 rounded-xl t-elevated border text-xs font-semibold transition">BG: Off</button>
           </div>
 
           <!-- Directional Move Buttons -->
           <div class="p-3 rounded-2xl t-elevated border space-y-2">
             <div class="text-xs font-semibold t-text-muted">Move Text Position</div>
             <div class="grid grid-cols-4 gap-1.5">
-              <button type="button" id="btnMoveLeft" class="py-2 rounded-xl bg-indigo-600/15 hover:bg-indigo-600 hover:text-white border border-indigo-500/30 text-xs font-bold transition">◀ Left</button>
-              <button type="button" id="btnMoveUp" class="py-2 rounded-xl bg-indigo-600/15 hover:bg-indigo-600 hover:text-white border border-indigo-500/30 text-xs font-bold transition">▲ Up</button>
-              <button type="button" id="btnMoveDown" class="py-2 rounded-xl bg-indigo-600/15 hover:bg-indigo-600 hover:text-white border border-indigo-500/30 text-xs font-bold transition">▼ Down</button>
-              <button type="button" id="btnMoveRight" class="py-2 rounded-xl bg-indigo-600/15 hover:bg-indigo-600 hover:text-white border border-indigo-500/30 text-xs font-bold transition">Right ▶</button>
+              <button type="button" id="btnMoveLeft"
+                class="py-2 rounded-xl bg-indigo-600/15 hover:bg-indigo-600 hover:text-white border border-indigo-500/30 text-xs font-bold transition">◀
+                Left</button>
+              <button type="button" id="btnMoveUp"
+                class="py-2 rounded-xl bg-indigo-600/15 hover:bg-indigo-600 hover:text-white border border-indigo-500/30 text-xs font-bold transition">▲
+                Up</button>
+              <button type="button" id="btnMoveDown"
+                class="py-2 rounded-xl bg-indigo-600/15 hover:bg-indigo-600 hover:text-white border border-indigo-500/30 text-xs font-bold transition">▼
+                Down</button>
+              <button type="button" id="btnMoveRight"
+                class="py-2 rounded-xl bg-indigo-600/15 hover:bg-indigo-600 hover:text-white border border-indigo-500/30 text-xs font-bold transition">Right
+                ▶</button>
             </div>
           </div>
 
           <div class="flex justify-end gap-2 pt-2">
-            <button type="button" onclick="closeEditPdfModal()" class="px-4 py-2 rounded-xl t-elevated border text-xs font-semibold">Cancel</button>
-            <button type="button" onclick="applyStyledTextToPage()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/25">Apply Text</button>
+            <button type="button" onclick="closeEditPdfModal()"
+              class="px-4 py-2 rounded-xl t-elevated border text-xs font-semibold">Cancel</button>
+            <button type="button" onclick="applyStyledTextToPage()"
+              class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/25">Apply
+              Text</button>
           </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- FULL-SCREEN MOBILE CAMERA CAPTURE MODAL -->
-  <div id="cameraModal" class="hidden fixed inset-0 z-[60] bg-black flex items-center justify-center p-0 md:p-6">
-    <div class="w-full h-[100dvh] md:h-[88vh] md:max-w-2xl bg-slate-950 text-white md:rounded-3xl md:border md:border-slate-800 overflow-hidden shadow-2xl flex flex-col">
-      <div class="px-4 py-3 bg-slate-950/95 border-b border-slate-800/90 flex items-center justify-between gap-2 shrink-0 z-10">
-        <button type="button" onclick="closeCameraModal()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition" title="Close Camera">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+  <!-- 9:18 MOBILE DOCUMENT SCANNER CAMERA MODAL -->
+  <div id="cameraModal" class="hidden fixed inset-0 z-[60] bg-black/95 flex items-center justify-center p-0 md:p-4">
+    <div id="cameraShell"
+      class="relative w-full max-w-[max(320px,calc(100dvh*0.5))] h-[100dvh] md:h-[min(92dvh,860px)] md:w-auto md:aspect-[9/18] md:max-w-[95vw] bg-black text-white md:rounded-3xl md:border md:border-slate-700/80 overflow-hidden shadow-2xl flex flex-col">
+      <!-- Live 9:18 Camera Stream -->
+      <video id="cameraVideo" autoplay="" playsinline="" muted=""
+        class="absolute inset-0 w-full h-full object-cover"></video>
+
+      <!-- Top Translucent Controls -->
+      <div
+        class="relative z-20 px-3.5 py-3 bg-gradient-to-b from-black/85 via-black/45 to-transparent flex items-center justify-between gap-2 shrink-0">
+        <button type="button" onclick="closeCameraModal()"
+          class="px-2.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs font-semibold flex items-center gap-1.5 backdrop-blur-sm transition"
+          title="Close Camera">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
           <span>Close</span>
         </button>
-        <h3 class="font-bold text-sm sm:text-base text-white truncate">Scan Document</h3>
+        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/50 border border-emerald-400/30 backdrop-blur-sm">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="font-bold text-xs text-white tracking-wide">9:18 Scanner</span>
+        </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button id="cameraTorchBtn" type="button" onclick="toggleCameraTorch()" class="hidden px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition" title="Toggle Flash">
+          <button id="cameraTorchBtn" type="button" onclick="toggleCameraTorch()"
+            class="hidden px-2.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs font-semibold backdrop-blur-sm transition"
+            title="Toggle Flash">
             Flash
           </button>
-          <button id="cameraGridBtn" type="button" onclick="toggleCameraGrid()" class="px-2.5 py-1.5 rounded-xl bg-indigo-600/25 border border-indigo-500/50 text-indigo-300 text-xs font-semibold transition" title="Toggle Document Framing Grid">
+          <button id="cameraGridBtn" type="button" onclick="toggleCameraGrid()"
+            class="px-2.5 py-1.5 rounded-xl bg-indigo-600/40 border border-indigo-400/60 text-indigo-200 text-xs font-semibold backdrop-blur-sm transition"
+            title="Toggle Document Framing Grid">
             Grid
           </button>
         </div>
       </div>
 
-      <div class="flex-1 min-h-0 relative bg-black flex items-center justify-center overflow-hidden">
-        <video id="cameraVideo" autoplay="" playsinline="" muted="" class="w-full h-full object-contain"></video>
+      <!-- Center 9:18 Scanner Light & Alignment Frame -->
+      <div class="relative z-10 flex-1 min-h-0 flex items-center justify-center px-3.5 py-2 pointer-events-none">
+        <div id="cameraScannerBox" class="relative w-full h-full rounded-2xl overflow-hidden">
+          <!-- 4 Glowing Corner Scanner Brackets -->
+          <span class="absolute top-0 left-0 w-7 h-7 border-t-[3px] border-l-[3px] border-emerald-400 rounded-tl-xl"></span>
+          <span class="absolute top-0 right-0 w-7 h-7 border-t-[3px] border-r-[3px] border-emerald-400 rounded-tr-xl"></span>
+          <span class="absolute bottom-0 left-0 w-7 h-7 border-b-[3px] border-l-[3px] border-emerald-400 rounded-bl-xl"></span>
+          <span class="absolute bottom-0 right-0 w-7 h-7 border-b-[3px] border-r-[3px] border-emerald-400 rounded-br-xl"></span>
 
-        <!-- Document Alignment Framing Overlay -->
-        <div id="cameraGridOverlay" class="pointer-events-none absolute inset-4 sm:inset-7 rounded-2xl border border-white/25 grid grid-cols-3 grid-rows-3">
-          <div class="border-r border-b border-white/10"></div>
-          <div class="border-r border-b border-white/10"></div>
-          <div class="border-b border-white/10"></div>
-          <div class="border-r border-b border-white/10"></div>
-          <div class="border-r border-b border-white/10"></div>
-          <div class="border-b border-white/10"></div>
-          <div class="border-r border-white/10"></div>
-          <div class="border-r border-white/10"></div>
-          <div></div>
-        </div>
+          <!-- Optional 3x3 Alignment Grid -->
+          <div id="cameraGridOverlay"
+            class="absolute inset-0 rounded-2xl border border-white/20 grid grid-cols-3 grid-rows-3">
+            <div class="border-r border-b border-white/10"></div>
+            <div class="border-r border-b border-white/10"></div>
+            <div class="border-b border-white/10"></div>
+            <div class="border-r border-b border-white/10"></div>
+            <div class="border-r border-b border-white/10"></div>
+            <div class="border-b border-white/10"></div>
+            <div class="border-r border-white/10"></div>
+            <div class="border-r border-white/10"></div>
+            <div></div>
+          </div>
 
-        <div class="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/60 border border-white/15 text-[11px] font-medium text-slate-200 whitespace-nowrap backdrop-blur-sm">
-          Align document &amp; capture for crystal-clear crop
-        </div>
+          <!-- Animated Scanner Light Sweeping Up & Down -->
+          <div id="cameraScannerBeam" class="camera-scanner-beam"></div>
 
-        <div id="cameraErrorBox" class="hidden absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center p-6 text-center z-20">
-          <p id="cameraErrorMsg" class="text-sm text-slate-200 font-medium mb-4">Camera access was denied or unavailable.</p>
-          <div class="flex flex-wrap items-center justify-center gap-2.5">
-            <button type="button" onclick="startCameraStream()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-semibold">Retry Camera</button>
-            <button type="button" onclick="closeCameraModal(); triggerFileImport();" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Import Photo Instead</button>
+          <!-- Capture Shutter Flash Overlay -->
+          <div id="cameraCaptureFlash"
+            class="hidden absolute inset-0 bg-emerald-300/25 border-2 border-emerald-300 rounded-2xl"></div>
+
+          <div id="cameraScanHint"
+            class="absolute bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/65 border border-white/15 text-[11px] font-medium text-slate-100 whitespace-nowrap backdrop-blur-sm">
+            Place document inside scanner light
           </div>
         </div>
       </div>
 
-      <div class="px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] bg-slate-950 border-t border-slate-800/90 flex items-center justify-between gap-4 shrink-0">
-        <button type="button" onclick="closeCameraModal(); triggerFileImport();" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition" title="Import Photo from Gallery">
-          <svg class="w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+      <!-- Camera Error Overlay -->
+      <div id="cameraErrorBox"
+        class="hidden absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center p-6 text-center z-30">
+        <p id="cameraErrorMsg" class="text-sm text-slate-200 font-medium mb-4">Camera access was denied or
+          unavailable.</p>
+        <div class="flex flex-wrap items-center justify-center gap-2.5">
+          <button type="button" onclick="startCameraStream()"
+            class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-semibold">Retry
+            Camera</button>
+          <button type="button" onclick="closeCameraModal(); triggerFileImport();"
+            class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Import
+            Photo Instead</button>
+        </div>
+      </div>
+
+      <!-- Bottom Translucent Shutter Dock -->
+      <div
+        class="relative z-20 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-center justify-between gap-3 shrink-0">
+        <button type="button" onclick="closeCameraModal(); triggerFileImport();"
+          class="px-3 py-2.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs font-semibold flex items-center gap-1.5 backdrop-blur-sm transition"
+          title="Import Photo from Gallery">
+          <svg class="w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+            <circle cx="9" cy="9" r="2" />
+            <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+          </svg>
           <span>Gallery</span>
         </button>
 
-        <button id="cameraCaptureBtn" type="button" onclick="captureCameraPhoto()" class="camera-shutter-btn group relative flex items-center justify-center w-16 h-16 rounded-full border-4 border-white bg-emerald-500/20 hover:bg-emerald-500/35 active:scale-95 shadow-lg shadow-emerald-500/25 transition" title="Capture Photo" aria-label="Capture Photo">
+        <button id="cameraCaptureBtn" type="button" onclick="captureCameraPhoto()"
+          class="camera-shutter-btn group relative flex items-center justify-center w-16 h-16 rounded-full border-4 border-white bg-emerald-500/25 hover:bg-emerald-500/40 active:scale-95 shadow-lg shadow-emerald-500/30 transition"
+          title="Capture Photo" aria-label="Capture Photo">
           <span class="w-12 h-12 rounded-full bg-white group-hover:bg-emerald-400 transition"></span>
         </button>
 
-        <button type="button" onclick="switchCameraFacing()" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition" title="Switch Front / Rear Camera">
-          <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/><path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"/><circle cx="12" cy="12" r="3"/><path d="m18 22-3-3 3-3"/><path d="m6 2 3 3-3 3"/></svg>
+        <button type="button" onclick="switchCameraFacing()"
+          class="px-3 py-2.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs font-semibold flex items-center gap-1.5 backdrop-blur-sm transition"
+          title="Switch Front / Rear Camera">
+          <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" />
+            <path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5" />
+            <circle cx="12" cy="12" r="3" />
+            <path d="m18 22-3-3 3-3" />
+            <path d="m6 2 3 3-3 3" />
+          </svg>
           <span>Flip</span>
         </button>
       </div>
@@ -592,32 +1022,44 @@
   </div>
 
   <!-- RENAME PDF MODAL -->
-  <div id="renameModal" class="hidden fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="renameModal"
+    class="hidden fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="t-surface border t-border-strong rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl">
       <div class="px-5 py-4 border-b t-border flex items-center justify-between">
         <h3 class="font-bold t-text">Rename PDF Document</h3>
         <button onclick="closeRenameModal()" class="p-1.5 rounded-lg t-elevated transition">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
         </button>
       </div>
       <div class="p-5">
         <label class="block text-xs font-semibold t-text-muted mb-1.5">Document Name</label>
-        <input type="text" id="renamePdfInput" onkeydown="if(event.key==='Enter') confirmRenamePdf()" class="w-full t-input border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigo-500" placeholder="Enter PDF name..." />
+        <input type="text" id="renamePdfInput" onkeydown="if(event.key==='Enter') confirmRenamePdf()"
+          class="w-full t-input border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigo-500"
+          placeholder="Enter PDF name..." />
       </div>
       <div class="px-5 py-4 border-t t-border flex justify-end gap-2">
-        <button onclick="closeRenameModal()" class="px-4 py-2 rounded-xl t-elevated border text-xs font-semibold">Cancel</button>
-        <button onclick="confirmRenamePdf()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Save Name</button>
+        <button onclick="closeRenameModal()"
+          class="px-4 py-2 rounded-xl t-elevated border text-xs font-semibold">Cancel</button>
+        <button onclick="confirmRenamePdf()"
+          class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Save Name</button>
       </div>
     </div>
   </div>
 
   <!-- PAGE NUMBER SETTINGS MODAL -->
-  <div id="pageNumberModal" class="hidden fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+  <div id="pageNumberModal"
+    class="hidden fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
     <div class="t-surface border t-border-strong rounded-3xl w-full max-w-md overflow-hidden shadow-2xl my-auto">
       <div class="px-5 py-4 border-b t-border flex items-center justify-between">
         <h3 class="font-bold t-text">Page Number Settings</h3>
         <button onclick="closePageNumberModal()" class="p-1.5 rounded-lg t-elevated transition">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
         </button>
       </div>
       <div class="p-5 space-y-4">
@@ -648,11 +1090,13 @@
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-semibold t-text-muted mb-1.5">Start Number</label>
-            <input type="number" id="pnStart" min="1" value="1" class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm" />
+            <input type="number" id="pnStart" min="1" value="1" oninput="syncPageNumberFontSizeUI()"
+              class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm" />
           </div>
           <div>
             <label class="block text-xs font-semibold t-text-muted mb-1.5">Format</label>
-            <select id="pnFormat" class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm">
+            <select id="pnFormat" onchange="syncPageNumberFontSizeUI()"
+              class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm">
               <option value="simple">1, 2, 3</option>
               <option value="page">Page 1</option>
               <option value="slash">1 / N</option>
@@ -660,6 +1104,27 @@
               <option value="dash">- 1 -</option>
               <option value="roman">Roman (I, II, III)</option>
             </select>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="pnFontSize" class="text-xs font-semibold t-text-muted">Font Size</label>
+            <span id="pnFontSizeValue" class="text-xs font-bold text-indigo-500">16 px</span>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button type="button" onclick="nudgePageNumberFontSize(-2)"
+              class="px-3 py-2 rounded-xl t-elevated border text-xs font-bold transition" title="Decrease Font Size"
+              aria-label="Decrease Font Size">A−</button>
+            <input type="range" id="pnFontSize" min="8" max="48" step="1" value="16"
+              oninput="syncPageNumberFontSizeUI(this.value)" class="volume-slider flex-1 cursor-pointer" />
+            <button type="button" onclick="nudgePageNumberFontSize(2)"
+              class="px-3 py-2 rounded-xl t-elevated border text-xs font-bold transition" title="Increase Font Size"
+              aria-label="Increase Font Size">A+</button>
+          </div>
+          <div
+            class="mt-2 px-3 py-1.5 rounded-xl t-elevated border min-h-[52px] flex items-center justify-center overflow-hidden">
+            <span id="pnFontSizePreview" class="font-semibold t-text leading-none" style="font-size: 16px;">1</span>
           </div>
         </div>
 
@@ -675,26 +1140,37 @@
         </div>
       </div>
       <div class="px-5 py-4 border-t t-border flex justify-end gap-2">
-        <button onclick="closePageNumberModal()" class="px-4 py-2 rounded-xl t-elevated border text-xs font-semibold">Cancel</button>
-        <button onclick="savePageNumberSettings()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Apply Settings</button>
+        <button onclick="closePageNumberModal()"
+          class="px-4 py-2 rounded-xl t-elevated border text-xs font-semibold">Cancel</button>
+        <button onclick="savePageNumberSettings()"
+          class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Apply
+          Settings</button>
       </div>
     </div>
   </div>
 
   <!-- MERGED "ADD FRONT PG" TEMPLATE MODAL -->
-  <div id="templateModal" class="hidden fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+  <div id="templateModal"
+    class="hidden fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
     <div class="t-surface border t-border-strong rounded-3xl w-full max-w-3xl overflow-hidden shadow-2xl my-auto">
       <div class="px-5 py-4 border-b t-border flex items-center justify-between">
         <h3 id="templateModalTitle" class="font-bold t-text">Add Front Pg — Page Template</h3>
         <button onclick="closeTemplateModal()" class="p-1.5 rounded-lg t-elevated transition">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
         </button>
       </div>
 
       <div id="templatePlacementWrap" class="px-5 pt-4">
         <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl t-elevated border">
-          <button type="button" id="tplTargetFrontBtn" onclick="setTemplateTarget('front')" class="py-2 px-3 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-bold transition">Front Page (1st)</button>
-          <button type="button" id="tplTargetLastBtn" onclick="setTemplateTarget('last')" class="py-2 px-3 rounded-xl t-text-muted hover:t-text text-xs sm:text-sm font-bold transition">Last Page (End)</button>
+          <button type="button" id="tplTargetFrontBtn" onclick="setTemplateTarget('front')"
+            class="py-2 px-3 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-bold transition">Front Page
+            (1st)</button>
+          <button type="button" id="tplTargetLastBtn" onclick="setTemplateTarget('last')"
+            class="py-2 px-3 rounded-xl t-text-muted hover:t-text text-xs sm:text-sm font-bold transition">Last Page
+            (End)</button>
         </div>
       </div>
 
@@ -702,7 +1178,8 @@
         <div class="space-y-3">
           <div>
             <label class="block text-xs font-semibold t-text-muted mb-1">Template Style</label>
-            <select id="tplStyle" onchange="renderTemplatePreview()" class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm">
+            <select id="tplStyle" onchange="renderTemplatePreview()"
+              class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm">
               <option value="executive">Modern Corporate</option>
               <option value="minimal">Minimalist Clean</option>
               <option value="academic">Academic Report</option>
@@ -714,75 +1191,94 @@
               <label for="tplTitle" class="block text-xs font-semibold t-text-muted">Title</label>
               <span id="tplTitleHint" class="text-[11px] t-text-muted">Multi-line supported</span>
             </div>
-            <textarea id="tplTitle" rows="3" oninput="renderTemplatePreview()" placeholder="Enter your full title (press Enter for new lines)..." class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm resize-y leading-snug focus:outline-none focus:border-indigo-500"></textarea>
+            <textarea id="tplTitle" rows="3" oninput="renderTemplatePreview()"
+              placeholder="Enter your full title (press Enter for new lines)..."
+              class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm resize-y leading-snug focus:outline-none focus:border-indigo-500"></textarea>
           </div>
           <div>
             <label class="block text-xs font-semibold t-text-muted mb-1">Subtitle</label>
-            <textarea id="tplSubtitle" rows="2" oninput="renderTemplatePreview()" placeholder="Enter subtitle..." class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm resize-y leading-snug focus:outline-none focus:border-indigo-500"></textarea>
+            <textarea id="tplSubtitle" rows="2" oninput="renderTemplatePreview()" placeholder="Enter subtitle..."
+              class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm resize-y leading-snug focus:outline-none focus:border-indigo-500"></textarea>
           </div>
           <div class="grid grid-cols-2 gap-2.5">
             <div>
               <label class="block text-xs font-semibold t-text-muted mb-1">Author / Footer</label>
-              <input type="text" id="tplAuthor" oninput="renderTemplatePreview()" class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm" />
+              <input type="text" id="tplAuthor" oninput="renderTemplatePreview()"
+                class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm" />
             </div>
             <div>
               <label class="block text-xs font-semibold t-text-muted mb-1">Date</label>
-              <input type="text" id="tplDate" oninput="renderTemplatePreview()" class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm" />
+              <input type="text" id="tplDate" oninput="renderTemplatePreview()"
+                class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm" />
             </div>
           </div>
           <div class="flex items-center gap-3">
             <div class="flex-1">
               <label class="block text-xs font-semibold t-text-muted mb-1">Notes</label>
-              <input type="text" id="tplNotes" oninput="renderTemplatePreview()" class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm" />
+              <input type="text" id="tplNotes" oninput="renderTemplatePreview()"
+                class="w-full t-input border rounded-xl px-3 py-2 text-xs sm:text-sm" />
             </div>
             <div>
               <label class="block text-xs font-semibold t-text-muted mb-1">Accent</label>
-              <input type="color" id="tplAccent" value="#4f46e5" oninput="renderTemplatePreview()" class="w-10 h-9 rounded-xl t-input border cursor-pointer p-0.5" />
+              <input type="color" id="tplAccent" value="#4f46e5" oninput="renderTemplatePreview()"
+                class="w-10 h-9 rounded-xl t-input border cursor-pointer p-0.5" />
             </div>
           </div>
         </div>
 
         <div class="flex flex-col items-center justify-center rounded-2xl bg-slate-950/60 border t-border p-3">
-          <canvas id="templatePreviewCanvas" width="794" height="1123" class="max-h-[380px] w-auto rounded-lg shadow-xl bg-white"></canvas>
+          <canvas id="templatePreviewCanvas" width="794" height="1123"
+            class="max-h-[380px] w-auto rounded-lg shadow-xl bg-white"></canvas>
         </div>
       </div>
 
       <div class="px-5 py-4 border-t t-border flex justify-end gap-2">
-        <button onclick="closeTemplateModal()" class="px-4 py-2 rounded-xl t-elevated border text-xs font-semibold">Cancel</button>
-        <button id="templateSubmitBtn" onclick="insertTemplatePage()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Insert Front Page</button>
+        <button onclick="closeTemplateModal()"
+          class="px-4 py-2 rounded-xl t-elevated border text-xs font-semibold">Cancel</button>
+        <button id="templateSubmitBtn" onclick="insertTemplatePage()"
+          class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Insert Front
+          Page</button>
       </div>
     </div>
   </div>
 
   <!-- SAVE & EXPORT MODAL -->
-  <div id="saveModal" class="hidden fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+  <div id="saveModal"
+    class="hidden fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
     <div class="t-surface border t-border-strong rounded-3xl w-full max-w-md overflow-hidden shadow-2xl my-auto">
       <div class="px-5 py-4 border-b t-border flex items-center justify-between">
         <h3 class="font-bold t-text">Save &amp; Export Document</h3>
         <button onclick="closeSaveModal()" class="p-1.5 rounded-lg t-elevated transition">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
         </button>
       </div>
 
       <div class="p-5 space-y-4">
-        <div class="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/25 text-xs">
+        <div
+          class="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/25 text-xs">
           <span id="exportPageSummary" class="text-indigo-400 font-semibold">0 pages ready</span>
           <span id="exportSpeedHint" class="text-[11px] t-text-muted">Turbo Fast-Path ON</span>
         </div>
 
         <div>
           <label class="block text-xs font-semibold t-text-muted mb-1.5">File Name</label>
-          <input type="text" id="exportFileName" class="w-full t-input border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigo-500" />
+          <input type="text" id="exportFileName"
+            class="w-full t-input border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigo-500" />
         </div>
 
         <div>
           <label class="block text-xs font-semibold t-text-muted mb-1.5">Export Format</label>
           <div class="grid grid-cols-2 gap-2.5">
-            <button type="button" onclick="setExportFormat('pdf')" data-format="pdf" class="export-fmt-btn p-3 rounded-xl bg-indigo-600/15 border-2 border-indigo-500 text-left transition">
+            <button type="button" onclick="setExportFormat('pdf')" data-format="pdf"
+              class="export-fmt-btn p-3 rounded-xl bg-indigo-600/15 border-2 border-indigo-500 text-left transition">
               <div class="font-bold text-sm t-text mb-0.5">PDF File</div>
               <div class="text-[11px] t-text-muted">Multi-page .pdf</div>
             </button>
-            <button type="button" onclick="setExportFormat('zip')" data-format="zip" class="export-fmt-btn p-3 rounded-xl t-elevated border-2 text-left transition">
+            <button type="button" onclick="setExportFormat('zip')" data-format="zip"
+              class="export-fmt-btn p-3 rounded-xl t-elevated border-2 text-left transition">
               <div class="font-bold text-sm t-text mb-0.5">Images (ZIP)</div>
               <div class="text-[11px] t-text-muted">Instant STORE .zip</div>
             </button>
@@ -792,15 +1288,18 @@
         <div>
           <label class="block text-xs font-semibold t-text-muted mb-1.5">Output Quality</label>
           <div class="grid grid-cols-3 gap-2">
-            <button type="button" onclick="setExportQuality('sd')" data-quality="sd" class="export-qual-btn py-2.5 px-2 rounded-xl t-elevated border text-center transition">
+            <button type="button" onclick="setExportQuality('sd')" data-quality="sd"
+              class="export-qual-btn py-2.5 px-2 rounded-xl t-elevated border text-center transition">
               <div class="text-xs font-bold">SD</div>
               <div class="text-[10px] t-text-muted">Compact</div>
             </button>
-            <button type="button" onclick="setExportQuality('standard')" data-quality="standard" class="export-qual-btn py-2.5 px-2 rounded-xl bg-indigo-600 border border-indigo-500 text-white text-center transition">
+            <button type="button" onclick="setExportQuality('standard')" data-quality="standard"
+              class="export-qual-btn py-2.5 px-2 rounded-xl bg-indigo-600 border border-indigo-500 text-white text-center transition">
               <div class="text-xs font-bold">Standard</div>
               <div class="text-[10px] text-indigo-100">Balanced</div>
             </button>
-            <button type="button" onclick="setExportQuality('hd')" data-quality="hd" class="export-qual-btn py-2.5 px-2 rounded-xl t-elevated border text-center transition">
+            <button type="button" onclick="setExportQuality('hd')" data-quality="hd"
+              class="export-qual-btn py-2.5 px-2 rounded-xl t-elevated border text-center transition">
               <div class="text-xs font-bold">HD</div>
               <div class="text-[10px] t-text-muted">Crisp High</div>
             </button>
@@ -810,8 +1309,12 @@
         <div id="exportPageFitWrap">
           <label class="block text-xs font-semibold t-text-muted mb-1.5">Page Fit</label>
           <div class="grid grid-cols-2 gap-2">
-            <button type="button" onclick="setExportPageFit('fit')" data-fit="fit" class="export-fit-btn py-2 px-3 rounded-xl bg-indigo-600 border border-indigo-500 text-xs font-semibold text-white transition">Fit to Page Size</button>
-            <button type="button" onclick="setExportPageFit('a4')" data-fit="a4" class="export-fit-btn py-2 px-3 rounded-xl t-elevated border text-xs font-semibold transition">A4 Standard</button>
+            <button type="button" onclick="setExportPageFit('fit')" data-fit="fit"
+              class="export-fit-btn py-2 px-3 rounded-xl bg-indigo-600 border border-indigo-500 text-xs font-semibold text-white transition">Fit
+              to Page Size</button>
+            <button type="button" onclick="setExportPageFit('a4')" data-fit="a4"
+              class="export-fit-btn py-2 px-3 rounded-xl t-elevated border text-xs font-semibold transition">A4
+              Standard</button>
           </div>
         </div>
 
@@ -820,13 +1323,17 @@
             <div class="text-xs font-bold t-text">Turbo Fast Mode</div>
             <div class="text-[11px] t-text-muted">Direct JPEG embedding &amp; FAST compression</div>
           </div>
-          <input type="checkbox" id="exportTurboToggle" checked="" onchange="updateExportHints()" class="w-5 h-5 accent-emerald-500 rounded shrink-0 ml-2" />
+          <input type="checkbox" id="exportTurboToggle" checked="" onchange="updateExportHints()"
+            class="w-5 h-5 accent-emerald-500 rounded shrink-0 ml-2" />
         </label>
       </div>
 
       <div class="px-5 py-4 border-t t-border flex justify-end gap-2">
-        <button onclick="closeSaveModal()" class="px-4 py-2 rounded-xl t-elevated border text-xs font-semibold">Cancel</button>
-        <button onclick="executeExport()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/20">Export Now</button>
+        <button onclick="closeSaveModal()"
+          class="px-4 py-2 rounded-xl t-elevated border text-xs font-semibold">Cancel</button>
+        <button onclick="executeExport()"
+          class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/20">Export
+          Now</button>
       </div>
     </div>
   </div>
@@ -834,10 +1341,12 @@
   <!-- ===================================================================== -->
   <!-- 5. UNIFIED PROGRESS & CANCEL OVERLAY (z-[80])                         -->
   <!-- ===================================================================== -->
-  <div id="progressOverlay" class="hidden fixed inset-0 z-[80] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="progressOverlay"
+    class="hidden fixed inset-0 z-[80] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="t-surface border t-border-strong rounded-3xl p-6 max-w-sm w-full shadow-2xl space-y-4">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-full border-4 border-indigo-500/30 border-t-indigo-500 animate-spin shrink-0"></div>
+        <div class="w-10 h-10 rounded-full border-4 border-indigo-500/30 border-t-indigo-500 animate-spin shrink-0">
+        </div>
         <div class="min-w-0 flex-1">
           <div class="text-sm font-bold t-text truncate" id="progressTitle">Processing...</div>
           <div class="text-xs t-text-muted truncate" id="progressSubtitle">Preparing pages...</div>
@@ -853,12 +1362,15 @@
           </div>
         </div>
         <div class="w-full h-2.5 bg-slate-700/40 rounded-full overflow-hidden">
-          <div id="progressBarFill" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-150 rounded-full" style="width: 0%"></div>
+          <div id="progressBarFill"
+            class="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-150 rounded-full"
+            style="width: 0%"></div>
         </div>
       </div>
 
       <div class="flex justify-end pt-1">
-        <button id="progressCancelBtn" onclick="cancelActiveOperation()" class="px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400 text-xs font-bold transition">Cancel</button>
+        <button id="progressCancelBtn" onclick="cancelActiveOperation()"
+          class="px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400 text-xs font-bold transition">Cancel</button>
       </div>
     </div>
   </div>
@@ -866,13 +1378,17 @@
   <!-- ===================================================================== -->
   <!-- 6. TOAST NOTIFICATION (z-[90])                                        -->
   <!-- ===================================================================== -->
-  <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] px-4 py-2.5 rounded-2xl bg-slate-900 text-white border border-slate-700 shadow-2xl items-center gap-2 text-xs sm:text-sm font-semibold max-w-[90vw]">
+  <div id="toast"
+    class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] px-4 py-2.5 rounded-2xl bg-slate-900 text-white border border-slate-700 shadow-2xl items-center gap-2 text-xs sm:text-sm font-semibold max-w-[90vw]">
     <span id="toastMsg" class="truncate">Notification</span>
   </div>
 
   <!-- ===================================================================== -->
   <!-- APPLICATION SCRIPT                                                    -->
   <!-- ===================================================================== -->
-  
 
-<script src="script.js"></script></body></html>
+
+  <script src="script.js"></script>
+</body>
+
+</html>
