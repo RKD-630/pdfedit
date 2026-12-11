@@ -47,6 +47,7 @@
       exportQuality: 'standard',
       exportPageFit: 'fit',
       operationCancelled: false,
+      notificationsEnabled: false,
       templateTarget: 'front',
       editingTemplatePageId: null,
       cameraStream: null,
@@ -190,6 +191,14 @@
     let toastTimer = null;
     function showToast(msg) {
       const toast = document.getElementById('toast');
+      if (!state.notificationsEnabled) {
+        clearTimeout(toastTimer);
+        if (toast) {
+          toast.classList.add('hidden');
+          toast.classList.remove('flex');
+        }
+        return;
+      }
       document.getElementById('toastMsg').textContent = msg;
       toast.classList.remove('hidden');
       toast.classList.add('flex');
@@ -398,16 +407,19 @@
         return;
       }
 
+      state.cameraFacing = 'environment';
       const isPortrait = window.innerHeight >= window.innerWidth;
       const hiW = isPortrait ? 2160 : 3840;
       const hiH = isPortrait ? 3840 : 2160;
       const stdW = isPortrait ? 1080 : 1920;
       const stdH = isPortrait ? 1920 : 1080;
 
+      // Always prefer mobile rear camera ('environment'), falling back cleanly on single-webcam devices
       const attempts = [
-        { video: { facingMode: { ideal: state.cameraFacing }, width: { ideal: hiW }, height: { ideal: hiH } }, audio: false },
-        { video: { facingMode: { ideal: state.cameraFacing }, width: { ideal: stdW }, height: { ideal: stdH } }, audio: false },
-        { video: { facingMode: state.cameraFacing }, audio: false },
+        { video: { facingMode: { exact: 'environment' }, width: { ideal: hiW }, height: { ideal: hiH } }, audio: false },
+        { video: { facingMode: { exact: 'environment' }, width: { ideal: stdW }, height: { ideal: stdH } }, audio: false },
+        { video: { facingMode: { exact: 'environment' } }, audio: false },
+        { video: { facingMode: { ideal: 'environment' }, width: { ideal: stdW }, height: { ideal: stdH } }, audio: false },
         { video: true, audio: false }
       ];
 
@@ -422,6 +434,11 @@
       if (!stream) {
         document.getElementById('cameraErrorMsg').textContent = 'Camera access was denied or unavailable.';
         errBox.classList.remove('hidden');
+        return;
+      }
+
+      if (document.getElementById('cameraModal').classList.contains('hidden')) {
+        stream.getTracks().forEach(t => t.stop());
         return;
       }
 
@@ -458,11 +475,6 @@
     function closeCameraModal() {
       stopCameraStream();
       document.getElementById('cameraModal').classList.add('hidden');
-    }
-
-    async function switchCameraFacing() {
-      state.cameraFacing = state.cameraFacing === 'environment' ? 'user' : 'environment';
-      await startCameraStream();
     }
 
     function drawCoveredCameraCrop(drawable, srcW, srcH, viewRatio) {
@@ -741,10 +753,11 @@
           const mime = (file.type || '').toLowerCase();
 
           try {
+            const isImageExt = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'].includes(ext);
             let isPdf = lowerName.endsWith('.pdf') || mime.includes('pdf');
             let preBuffer = null;
 
-            if (!isPdf && !mime.startsWith('image/') && ext !== 'docx' && ext !== 'txt') {
+            if (!isPdf && !mime.startsWith('image/') && !isImageExt && ext !== 'docx' && ext !== 'txt') {
               try {
                 preBuffer = await readFileAsArrayBuffer(file);
                 if (hasPdfMagicBytes(preBuffer)) isPdf = true;
@@ -757,9 +770,10 @@
               if (files.length === 1 && pdfPages > 0) {
                 singlePdfSummary = `Imported ${pdfPages} page${pdfPages > 1 ? 's' : ''} from ${file.name}`;
               }
-            } else if (mime.startsWith('image/')) {
+            } else if (mime.startsWith('image/') || isImageExt) {
               updateProgressOverlay({ title: 'Importing Images...', subtitle: file.name, current: i + 1, total: files.length });
               const dataUrl = await readFileAsDataURL(file);
+              await loadImage(dataUrl);
               const thumbSrc = await generateThumbnail(dataUrl);
               state.pages.push({
                 id: 'pg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
@@ -796,6 +810,7 @@
         closeProgressOverlay();
       }
 
+      await syncExistingTemplatePagesSize();
       updateWorkspaceUI();
       if (state.operationCancelled) {
         showToast(`Import cancelled (${addedCount} page${addedCount === 1 ? '' : 's'} kept)`);
@@ -996,6 +1011,7 @@
           adjustments: createDefaultAdjustments()
         });
       }
+      await syncExistingTemplatePagesSize();
       updateWorkspaceUI();
       showToast('3 sample pages loaded!');
     }
@@ -1304,8 +1320,15 @@
     }
 
     function closeViewer() {
+      isPageTransitioning = false;
       if (eraserState.active) exitEraserMode(false);
       resetViewerZoom(false);
+      const card = document.getElementById('viewerPageCard');
+      if (card) {
+        card.style.transition = '';
+        card.style.transform = '';
+        card.style.opacity = '1';
+      }
       document.getElementById('viewerView').classList.add('hidden');
       document.getElementById('brightnessPanel').classList.add('hidden');
       document.getElementById('viewerFilterTemplatesBar').classList.add('hidden');
@@ -1334,8 +1357,13 @@
       if (activeViewerImgCache.src === page.baseSrc && activeViewerImgCache.img) {
         img = activeViewerImgCache.img;
       } else {
-        img = await loadImage(page.baseSrc);
-        activeViewerImgCache = { src: page.baseSrc, img };
+        try {
+          img = await loadImage(page.baseSrc);
+          activeViewerImgCache = { src: page.baseSrc, img };
+        } catch (err) {
+          console.error('Failed to load page image:', err);
+          return;
+        }
       }
 
       const canvas = document.getElementById('viewerCanvas');
@@ -1746,6 +1774,8 @@
       offscreen.width = img.naturalWidth;
       offscreen.height = img.naturalHeight;
       const ctx = offscreen.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, offscreen.width, offscreen.height);
       ctx.drawImage(img, 0, 0, offscreen.width, offscreen.height);
       drawEraserStrokesOnContext(ctx, offscreen.width, offscreen.height, eraserState.strokes);
 
@@ -1932,6 +1962,8 @@
       c.width = img.naturalWidth;
       c.height = img.naturalHeight;
       const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
       ctx.drawImage(img, 0, 0, c.width, c.height);
       drawStyledTextOnCanvas(ctx, c.width, c.height);
 
@@ -2019,6 +2051,8 @@
       c.width = swap ? img.naturalHeight : img.naturalWidth;
       c.height = swap ? img.naturalWidth : img.naturalHeight;
       const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
       ctx.translate(c.width / 2, c.height / 2);
       ctx.rotate(rad);
       ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
@@ -2029,6 +2063,7 @@
       textEditState.previewImg = await loadImage(page.baseSrc);
       renderEditTextPreview();
       await renderActiveViewerPage(true);
+      await syncExistingTemplatePagesSize();
       updateWorkspaceUI();
       showToast(`Rotated ${deg}°`);
     }
@@ -2147,6 +2182,11 @@
       state.crop.aspectRatio = null;
       state.crop.enhanceMode = defaultEnhance;
       state.crop.corners = createFullCorners();
+      state.crop.activeHandle = null;
+      state.crop.isMovingBox = false;
+      state.crop.moveStartPtr = null;
+      state.crop.moveStartCorners = null;
+      state.crop.startRect = null;
 
       const backLbl = document.getElementById('cropBackLabel');
       const titleEl = document.getElementById('cropViewTitle');
@@ -2210,8 +2250,8 @@
       document.querySelectorAll('.crop-enhance-btn').forEach(btn => {
         const active = btn.dataset.enhance === state.crop.enhanceMode;
         btn.className = active
-          ? 'crop-enhance-btn shrink-0 pl-1.5 pr-3 py-1 rounded-xl bg-emerald-600 text-white border border-emerald-500 text-xs font-bold flex items-center gap-1.5 transition'
-          : 'crop-enhance-btn shrink-0 pl-1.5 pr-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition';
+          ? 'crop-enhance-btn shrink-0 px-3 py-1 rounded-xl bg-emerald-600 text-white border border-emerald-500 text-xs font-bold transition'
+          : 'crop-enhance-btn shrink-0 px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition';
       });
     }
 
@@ -2327,37 +2367,7 @@
       const c = document.getElementById('cropCanvas');
       c.width = prevCanvas.width;
       c.height = prevCanvas.height;
-      renderCropEnhanceThumbs();
       renderCropPreview();
-    }
-
-    function renderCropEnhanceThumbs() {
-      const prevRaw = state.crop.previewRawCanvas;
-      if (!prevRaw) return;
-      const sample = document.createElement('canvas');
-      sample.width = 48;
-      sample.height = Math.max(36, Math.round((prevRaw.height / Math.max(1, prevRaw.width)) * 48));
-      const sctx = sample.getContext('2d');
-      sctx.imageSmoothingEnabled = true;
-      sctx.imageSmoothingQuality = 'high';
-      sctx.drawImage(prevRaw, 0, 0, sample.width, sample.height);
-
-      for (const mode of ['crystal', 'original', 'magic', 'bw']) {
-        const thumbCanvas = document.getElementById(`cropThumb_${mode}`);
-        if (!thumbCanvas) continue;
-        const work = document.createElement('canvas');
-        work.width = sample.width;
-        work.height = sample.height;
-        work.getContext('2d').drawImage(sample, 0, 0);
-        if (mode !== 'original') enhanceDocumentCanvas(work, mode);
-        const tctx = thumbCanvas.getContext('2d');
-        tctx.fillStyle = '#ffffff';
-        tctx.fillRect(0, 0, thumbCanvas.width, thumbCanvas.height);
-        const fitScale = Math.min(thumbCanvas.width / work.width, thumbCanvas.height / work.height);
-        const dw = work.width * fitScale;
-        const dh = work.height * fitScale;
-        tctx.drawImage(work, (thumbCanvas.width - dw) / 2, (thumbCanvas.height - dh) / 2, dw, dh);
-      }
     }
 
     function renderCropPreview() {
@@ -2766,11 +2776,23 @@
       const sampleSpan = Math.max(48, Math.round(Math.min(src.width, src.height) * 0.14));
       const cx = normPt.x * src.width;
       const cy = normPt.y * src.height;
-      const sx = cx - sampleSpan / 2;
-      const sy = cy - sampleSpan / 2;
-      lctx.imageSmoothingEnabled = true;
-      lctx.imageSmoothingQuality = 'high';
-      lctx.drawImage(src, sx, sy, sampleSpan, sampleSpan, 0, 0, lw, lh);
+      const rawSx = cx - sampleSpan / 2;
+      const rawSy = cy - sampleSpan / 2;
+      const csx = Math.max(0, rawSx);
+      const csy = Math.max(0, rawSy);
+      const cex = Math.min(src.width, rawSx + sampleSpan);
+      const cey = Math.min(src.height, rawSy + sampleSpan);
+      const csw = cex - csx;
+      const csh = cey - csy;
+      if (csw > 0 && csh > 0) {
+        const dx = ((csx - rawSx) / sampleSpan) * lw;
+        const dy = ((csy - rawSy) / sampleSpan) * lh;
+        const dw = (csw / sampleSpan) * lw;
+        const dh = (csh / sampleSpan) * lh;
+        lctx.imageSmoothingEnabled = true;
+        lctx.imageSmoothingQuality = 'high';
+        lctx.drawImage(src, csx, csy, csw, csh, dx, dy, dw, dh);
+      }
 
       // Precision crosshair
       lctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
@@ -2980,46 +3002,52 @@
           const maxW = isW ? anchorX : (1 - anchorX);
           const maxH = isN ? anchorY : (1 - anchorY);
 
-          let desiredW = Math.abs(nx - anchorX);
+          let desiredW = Math.max(0, isW ? (anchorX - nx) : (nx - anchorX));
           let desiredH = desiredW / normRatio;
           if (desiredW < minW) { desiredW = minW; desiredH = minH; }
           if (desiredW > maxW) { desiredW = maxW; desiredH = desiredW / normRatio; }
           if (desiredH > maxH) { desiredH = maxH; desiredW = desiredH * normRatio; }
 
-          left = isW ? anchorX - desiredW : anchorX;
-          top = isN ? anchorY - desiredH : anchorY;
-          state.crop.corners = cornersFromRect(Math.max(0, left), Math.max(0, top), Math.min(1, desiredW), Math.min(1, desiredH));
-          updateCropLoupe(state.crop.corners[h], e.clientX);
+          if (desiredW > 0.04 && desiredH > 0.04) {
+            left = isW ? anchorX - desiredW : anchorX;
+            top = isN ? anchorY - desiredH : anchorY;
+            state.crop.corners = cornersFromRect(Math.max(0, left), Math.max(0, top), Math.min(1, desiredW), Math.min(1, desiredH));
+            updateCropLoupe(state.crop.corners[h], e.clientX);
+          }
         } else if (h === 'r' || h === 'l') {
           const anchorX = h === 'l' ? right : left;
           const centerY = (top + bottom) / 2;
           const maxW = h === 'l' ? anchorX : (1 - anchorX);
           const maxH = Math.min(centerY, 1 - centerY) * 2;
 
-          let desiredW = Math.abs(nx - anchorX);
+          let desiredW = Math.max(0, h === 'l' ? (anchorX - nx) : (nx - anchorX));
           let desiredH = desiredW / normRatio;
           if (desiredW < minW) { desiredW = minW; desiredH = minH; }
           if (desiredW > maxW) { desiredW = maxW; desiredH = desiredW / normRatio; }
           if (desiredH > maxH) { desiredH = maxH; desiredW = desiredH * normRatio; }
 
-          left = h === 'l' ? anchorX - desiredW : anchorX;
-          top = Math.max(0, Math.min(1 - desiredH, centerY - desiredH / 2));
-          state.crop.corners = cornersFromRect(Math.max(0, left), top, desiredW, desiredH);
+          if (desiredW > 0.04 && desiredH > 0.04) {
+            left = h === 'l' ? anchorX - desiredW : anchorX;
+            top = Math.max(0, Math.min(1 - desiredH, centerY - desiredH / 2));
+            state.crop.corners = cornersFromRect(Math.max(0, left), top, desiredW, desiredH);
+          }
         } else if (h === 't' || h === 'b') {
           const anchorY = h === 't' ? bottom : top;
           const centerX = (left + right) / 2;
           const maxH = h === 't' ? anchorY : (1 - anchorY);
           const maxW = Math.min(centerX, 1 - centerX) * 2;
 
-          let desiredH = Math.abs(ny - anchorY);
+          let desiredH = Math.max(0, h === 't' ? (anchorY - ny) : (ny - anchorY));
           let desiredW = desiredH * normRatio;
           if (desiredH < minH) { desiredH = minH; desiredW = minW; }
           if (desiredH > maxH) { desiredH = maxH; desiredW = desiredH * normRatio; }
           if (desiredW > maxW) { desiredW = maxW; desiredH = desiredW / normRatio; }
 
-          top = h === 't' ? anchorY - desiredH : anchorY;
-          left = Math.max(0, Math.min(1 - desiredW, centerX - desiredW / 2));
-          state.crop.corners = cornersFromRect(left, Math.max(0, top), desiredW, desiredH);
+          if (desiredW > 0.04 && desiredH > 0.04) {
+            top = h === 't' ? anchorY - desiredH : anchorY;
+            left = Math.max(0, Math.min(1 - desiredW, centerX - desiredW / 2));
+            state.crop.corners = cornersFromRect(left, Math.max(0, top), desiredW, desiredH);
+          }
         }
         updateCropOverlayUI();
       }
@@ -3461,6 +3489,7 @@
           };
           state.pages.push(newPage);
           closeCropMode();
+          await syncExistingTemplatePagesSize();
           updateWorkspaceUI();
           openViewerById(newPage.id);
           showToast(enhanceApplied ? 'Crystal-clear document captured!' : 'Photo cropped & saved!');
@@ -3477,6 +3506,7 @@
           activeViewerImgCache = { src: null, img: null };
           closeCropMode();
           renderActiveViewerPage(true);
+          await syncExistingTemplatePagesSize();
           updateWorkspaceUI();
           showToast(enhanceApplied ? 'Crystal-clear crop applied!' : 'Crop & rotation applied');
         }
@@ -3486,9 +3516,57 @@
     }
 
     // =========================================================================
-    // 11. MERGED "ADD FRONT PG" TEMPLATE MODAL (UNLIMITED WRAPPED TITLE TEXT)
+    // 11. MERGED "ADD FRONT PG" TEMPLATE MODAL (MATCHES IMPORTED DOCUMENT SIZE)
     // =========================================================================
-    function setTemplateTarget(target) {
+    async function getReferenceDocumentDimensions(target = 'front') {
+      const docPages = state.pages.filter(p => p.type !== 'front' && p.type !== 'last');
+      let refPage = null;
+      if (docPages.length) {
+        refPage = target === 'last' ? docPages[docPages.length - 1] : docPages[0];
+      } else if (state.pages.length) {
+        refPage = state.pages[0];
+      }
+      if (!refPage) return { width: 794, height: 1123 };
+      try {
+        const decoded = await decodeImageFast(refPage.baseSrc);
+        const w = Math.max(200, Math.round(decoded.width));
+        const h = Math.max(200, Math.round(decoded.height));
+        if (decoded.close) decoded.close();
+        return { width: w, height: h };
+      } catch (_) {
+        return { width: 794, height: 1123 };
+      }
+    }
+
+    async function syncTemplateCanvasSize(target = state.templateTarget) {
+      const c = document.getElementById('templatePreviewCanvas');
+      if (!c) return;
+      const dims = await getReferenceDocumentDimensions(target);
+      if (c.width !== dims.width || c.height !== dims.height) {
+        c.width = dims.width;
+        c.height = dims.height;
+      }
+    }
+
+    async function syncExistingTemplatePagesSize() {
+      const hasTemplates = state.pages.some(p => (p.type === 'front' || p.type === 'last') && p.templateConfig);
+      if (!hasTemplates) return;
+      const docPages = state.pages.filter(p => p.type !== 'front' && p.type !== 'last');
+      if (!docPages.length) return;
+
+      const work = document.createElement('canvas');
+      for (const page of state.pages) {
+        if ((page.type !== 'front' && page.type !== 'last') || !page.templateConfig) continue;
+        const dims = await getReferenceDocumentDimensions(page.type);
+        work.width = dims.width;
+        work.height = dims.height;
+        renderTemplateOnCanvas(work, page.templateConfig);
+        page.baseSrc = work.toDataURL('image/jpeg', 0.94);
+        page.thumbSrc = await generateThumbnail(page.baseSrc);
+      }
+    }
+
+    async function setTemplateTarget(target) {
       state.templateTarget = target === 'last' ? 'last' : 'front';
       const isFront = state.templateTarget === 'front';
 
@@ -3510,11 +3588,13 @@
           titleEl.value = 'Thank You';
           subEl.value = 'End of Document & Summary';
         }
+        await syncTemplateCanvasSize(state.templateTarget);
+        if (state.templateTarget !== target) return;
         renderTemplatePreview();
       }
     }
 
-    function openTemplateModal(target = 'front', existingPage = null) {
+    async function openTemplateModal(target = 'front', existingPage = null) {
       state.templateTarget = target === 'last' ? 'last' : 'front';
       state.editingTemplatePageId = existingPage ? existingPage.id : null;
 
@@ -3543,7 +3623,10 @@
       document.getElementById('tplNotes').value = cfg.notes;
       document.getElementById('tplAccent').value = cfg.accent;
 
-      setTemplateTarget(state.templateTarget);
+      await setTemplateTarget(state.templateTarget);
+      if (state.editingTemplatePageId) {
+        await syncTemplateCanvasSize(state.templateTarget);
+      }
       document.getElementById('templateModal').classList.remove('hidden');
       renderTemplatePreview();
     }
@@ -3605,85 +3688,103 @@
     function renderTemplatePreview() {
       const cfg = getCurrentTemplateConfig();
       const c = document.getElementById('templatePreviewCanvas');
+      if (c) renderTemplateOnCanvas(c, cfg);
+    }
+
+    function renderTemplateOnCanvas(c, cfg) {
       const ctx = c.getContext('2d');
       const W = c.width, H = c.height;
+      const sx = W / 794;
+      const sy = H / 1123;
+      const su = Math.min(sx, sy);
 
       const isDark = cfg.style === 'dark';
       ctx.fillStyle = isDark ? '#0f172a' : '#ffffff';
       ctx.fillRect(0, 0, W, H);
 
       if (cfg.style === 'executive') {
+        const barW = Math.round(56 * su);
         ctx.fillStyle = cfg.accent;
-        ctx.fillRect(0, 0, 56, H);
+        ctx.fillRect(0, 0, barW, H);
         ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(56, 0, W - 56, 200);
+        ctx.fillRect(barW, 0, W - barW, Math.round(200 * sy));
         ctx.fillStyle = cfg.accent;
-        ctx.fillRect(110, 260, 120, 8);
+        ctx.fillRect(Math.round(110 * su), Math.round(260 * sy), Math.round(120 * su), Math.max(4, Math.round(8 * su)));
       } else if (cfg.style === 'minimal') {
+        const pad = Math.round(48 * su);
         ctx.strokeStyle = cfg.accent;
-        ctx.lineWidth = 6;
-        ctx.strokeRect(48, 48, W - 96, H - 96);
+        ctx.lineWidth = Math.max(3, Math.round(6 * su));
+        ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
       } else if (cfg.style === 'academic') {
+        const barH = Math.max(14, Math.round(36 * sy));
         ctx.fillStyle = cfg.accent;
-        ctx.fillRect(0, 0, W, 36);
-        ctx.fillRect(0, H - 36, W, 36);
+        ctx.fillRect(0, 0, W, barH);
+        ctx.fillRect(0, H - barH, W, barH);
       } else {
+        const barH = Math.max(12, Math.round(24 * sy));
+        const pad = Math.round(54 * su);
         ctx.fillStyle = cfg.accent;
-        ctx.fillRect(0, 0, W, 24);
-        ctx.fillRect(0, H - 24, W, 24);
+        ctx.fillRect(0, 0, W, barH);
+        ctx.fillRect(0, H - barH, W, barH);
         ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(54, 54, W - 108, H - 108);
+        ctx.lineWidth = Math.max(2, Math.round(3 * su));
+        ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
       }
 
       const isExecutive = cfg.style === 'executive';
       ctx.textAlign = isExecutive ? 'left' : 'center';
       ctx.textBaseline = 'top';
-      const tx = isExecutive ? 110 : W / 2;
-      const maxTextWidth = isExecutive ? W - 170 : W - 180;
+      const tx = isExecutive ? Math.round(110 * su) : W / 2;
+      const maxTextWidth = Math.max(120, isExecutive ? W - Math.round(170 * su) : W - Math.round(180 * su));
 
       const titleLen = cfg.title.length;
-      const titleFontSize = titleLen > 140 ? 32 : titleLen > 80 ? 38 : titleLen > 40 ? 44 : 52;
+      const baseTitleSize = titleLen > 140 ? 32 : titleLen > 80 ? 38 : titleLen > 40 ? 44 : 52;
+      const titleFontSize = Math.max(14, Math.round(baseTitleSize * su));
       const titleLineHeight = Math.round(titleFontSize * 1.24);
 
       ctx.fillStyle = isDark ? '#f8fafc' : '#0f172a';
       ctx.font = `bold ${titleFontSize}px Inter, sans-serif`;
       const titleLines = wrapCanvasText(ctx, cfg.title, maxTextWidth);
 
-      let cursorY = titleLines.length > 4 ? 290 : 330;
-      const maxTitleBottom = 690;
+      let cursorY = Math.round((titleLines.length > 4 ? 290 : 330) * sy);
+      const maxTitleBottom = Math.round(690 * sy);
       for (const line of titleLines) {
         if (cursorY + titleLineHeight > maxTitleBottom) break;
         ctx.fillText(line, tx, cursorY);
         cursorY += titleLineHeight;
       }
 
-      cursorY += 22;
+      cursorY += Math.round(22 * sy);
       ctx.fillStyle = isDark ? '#cbd5e1' : '#475569';
-      ctx.font = '26px Inter, sans-serif';
+      const subFontSize = Math.max(11, Math.round(26 * su));
+      ctx.font = `${subFontSize}px Inter, sans-serif`;
       const subLines = wrapCanvasText(ctx, cfg.subtitle, maxTextWidth);
-      const subLineHeight = 36;
+      const subLineHeight = Math.round(36 * su);
+      const maxSubBottom = Math.round(790 * sy);
       for (const line of subLines) {
-        if (cursorY + subLineHeight > 790) break;
+        if (cursorY + subLineHeight > maxSubBottom) break;
         ctx.fillText(line, tx, cursorY);
         cursorY += subLineHeight;
       }
 
       ctx.fillStyle = isDark ? '#e2e8f0' : '#334155';
-      ctx.font = '600 24px Inter, sans-serif';
-      ctx.fillText(cfg.author, tx, 825);
-      ctx.font = '22px Inter, sans-serif';
-      ctx.fillText(cfg.date, tx, 868);
+      ctx.font = `600 ${Math.max(10, Math.round(24 * su))}px Inter, sans-serif`;
+      ctx.fillText(cfg.author, tx, Math.round(825 * sy));
+      ctx.font = `${Math.max(10, Math.round(22 * su))}px Inter, sans-serif`;
+      ctx.fillText(cfg.date, tx, Math.round(868 * sy));
 
       const noteLines = wrapCanvasText(ctx, cfg.notes, maxTextWidth);
-      let noteY = 922;
+      let noteY = Math.round(922 * sy);
+      const noteStep = Math.max(14, Math.round(30 * su));
       for (const line of noteLines.slice(0, 3)) {
         ctx.fillText(line, tx, noteY);
-        noteY += 30;
+        noteY += noteStep;
       }
     }
 
     async function insertTemplatePage() {
+      await syncTemplateCanvasSize(state.templateTarget);
+      renderTemplatePreview();
       const cfg = getCurrentTemplateConfig();
       const dataUrl = document.getElementById('templatePreviewCanvas').toDataURL('image/jpeg', 0.94);
       const thumbSrc = await generateThumbnail(dataUrl);
@@ -3964,33 +4065,37 @@
       }
 
       isPageTransitioning = true;
-      resetViewerZoom(false);
-      const exitX = direction > 0 ? '-105%' : '105%';
-      const enterX = direction > 0 ? '42%' : '-42%';
+      try {
+        resetViewerZoom(false);
+        const exitX = direction > 0 ? '-105%' : '105%';
+        const enterX = direction > 0 ? '42%' : '-42%';
 
-      pageCard.style.transition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease';
-      pageCard.style.transform = `translateX(${exitX})`;
-      pageCard.style.opacity = '0';
+        pageCard.style.transition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease';
+        pageCard.style.transform = `translateX(${exitX})`;
+        pageCard.style.opacity = '0';
 
-      await new Promise(resolve => setTimeout(resolve, 185));
+        await new Promise(resolve => setTimeout(resolve, 185));
 
-      state.activePageIndex = nextIdx;
-      await renderActiveViewerPage(true);
+        state.activePageIndex = nextIdx;
+        await renderActiveViewerPage(true);
 
-      pageCard.style.transition = 'none';
-      pageCard.style.transform = `translateX(${enterX})`;
-      pageCard.style.opacity = '0.2';
+        pageCard.style.transition = 'none';
+        pageCard.style.transform = `translateX(${enterX})`;
+        pageCard.style.opacity = '0.2';
 
-      void pageCard.offsetWidth;
+        void pageCard.offsetWidth;
 
-      pageCard.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease';
-      pageCard.style.transform = 'translateX(0px)';
-      pageCard.style.opacity = '1';
+        pageCard.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease';
+        pageCard.style.transform = 'translateX(0px)';
+        pageCard.style.opacity = '1';
 
-      setTimeout(() => {
+        await new Promise(resolve => setTimeout(resolve, 230));
+      } finally {
         pageCard.style.transition = '';
+        pageCard.style.transform = '';
+        pageCard.style.opacity = '1';
         isPageTransitioning = false;
-      }, 230);
+      }
     }
 
     function initViewerZoomEdges() {
