@@ -235,6 +235,18 @@
         0 0 38px 12px rgba(56, 189, 248, 0.70);
     }
 
+    /* Mobile full-viewport fallback for browsers without dvh unit */
+    #cropView {
+      height: 100vh;
+      height: 100dvh;
+    }
+    @media (max-width: 767px) {
+      #cameraShell {
+        height: 100vh;
+        height: 100dvh;
+      }
+    }
+
     /* Filter template strip scrollbar */
     .filter-strip-scroll {
       scrollbar-width: thin;

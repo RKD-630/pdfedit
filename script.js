@@ -225,6 +225,18 @@
       return new Promise(resolve => setTimeout(resolve, 0));
     }
 
+    function freeCanvas(canvas) {
+      if (!canvas) return;
+      try {
+        canvas.width = 0;
+        canvas.height = 0;
+      } catch (_) {}
+    }
+
+    function isValidImageDataUrl(url) {
+      return typeof url === 'string' && url.startsWith('data:image/') && url.length > 64;
+    }
+
     function loadImage(src) {
       return new Promise((resolve, reject) => {
         const img = new Image();
@@ -351,12 +363,65 @@
     // =========================================================================
     // 4. CAMERA MODAL (FULL MOBILE) & RENAME MODAL
     // =========================================================================
+    let cameraStreamReqId = 0;
+    let isCapturingCamera = false;
+    let isStoppingCameraStream = false;
+
+    function showCameraError(msg) {
+      const modal = document.getElementById('cameraModal');
+      const errBox = document.getElementById('cameraErrorBox');
+      const errMsg = document.getElementById('cameraErrorMsg');
+      if (modal) modal.classList.remove('hidden');
+      if (errMsg && msg) errMsg.textContent = msg;
+      if (errBox) errBox.classList.remove('hidden');
+    }
+
+    async function waitForVideoReady(video, reqId, timeoutMs = 1500) {
+      if (!video) return false;
+      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) return true;
+      return await new Promise(resolve => {
+        let done = false;
+        let timer = null;
+        const cleanup = () => {
+          video.removeEventListener('loadedmetadata', check);
+          video.removeEventListener('loadeddata', check);
+          video.removeEventListener('canplay', check);
+          if (timer) clearTimeout(timer);
+        };
+        const finish = ok => {
+          if (done) return;
+          done = true;
+          cleanup();
+          resolve(ok);
+        };
+        const check = () => {
+          if (reqId !== cameraStreamReqId) { finish(false); return; }
+          if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+            finish(true);
+          }
+        };
+        video.addEventListener('loadedmetadata', check);
+        video.addEventListener('loadeddata', check);
+        video.addEventListener('canplay', check);
+        timer = setTimeout(() => {
+          finish(Boolean(reqId === cameraStreamReqId && video.videoWidth > 0 && video.videoHeight > 0));
+        }, timeoutMs);
+        check();
+      });
+    }
+
     async function openCameraModal() {
       state.cameraTorchOn = false;
+      isCapturingCamera = false;
       const modal = document.getElementById('cameraModal');
       modal.classList.remove('hidden');
       syncCameraGridUI();
-      await startCameraStream();
+      try {
+        await startCameraStream();
+      } catch (err) {
+        console.error('openCameraModal error:', err);
+        showCameraError('Unable to start camera. Tap Retry Camera or import a photo instead.');
+      }
     }
 
     function syncCameraGridUI() {
@@ -396,6 +461,7 @@
     }
 
     async function startCameraStream() {
+      const reqId = ++cameraStreamReqId;
       stopCameraStream();
       const video = document.getElementById('cameraVideo');
       const errBox = document.getElementById('cameraErrorBox');
@@ -404,51 +470,84 @@
       if (torchBtn) torchBtn.classList.add('hidden');
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        document.getElementById('cameraErrorMsg').textContent = 'Camera API is not supported in this browser.';
-        errBox.classList.remove('hidden');
+        const isInsecure = typeof window !== 'undefined' && !window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1';
+        showCameraError(
+          isInsecure
+            ? 'Camera requires HTTPS on mobile browsers. Tap Import Photo Instead.'
+            : 'Camera API is not supported in this browser.'
+        );
         return;
       }
 
       state.cameraFacing = 'environment';
       const isPortrait = window.innerHeight >= window.innerWidth;
-      const hiW = isPortrait ? 2160 : 3840;
-      const hiH = isPortrait ? 3840 : 2160;
       const stdW = isPortrait ? 1080 : 1920;
       const stdH = isPortrait ? 1920 : 1080;
 
-      // Always prefer mobile rear camera ('environment'), falling back cleanly on single-webcam devices
+      // Prefer Full HD rear camera ('environment') to avoid 4K/HAL memory spikes & crashes on mobile
       const attempts = [
-        { video: { facingMode: { exact: 'environment' }, width: { ideal: hiW }, height: { ideal: hiH } }, audio: false },
         { video: { facingMode: { exact: 'environment' }, width: { ideal: stdW }, height: { ideal: stdH } }, audio: false },
         { video: { facingMode: { exact: 'environment' } }, audio: false },
         { video: { facingMode: { ideal: 'environment' }, width: { ideal: stdW }, height: { ideal: stdH } }, audio: false },
+        { video: { facingMode: { ideal: 'environment' } }, audio: false },
         { video: true, audio: false }
       ];
 
       let stream = null;
+      let lastErr = null;
       for (const constraints of attempts) {
+        if (reqId !== cameraStreamReqId || document.getElementById('cameraModal').classList.contains('hidden')) {
+          return;
+        }
         try {
           stream = await navigator.mediaDevices.getUserMedia(constraints);
           if (stream) break;
-        } catch (_) {}
+        } catch (err) {
+          lastErr = err;
+        }
       }
 
       if (!stream) {
-        document.getElementById('cameraErrorMsg').textContent = 'Camera access was denied or unavailable.';
-        errBox.classList.remove('hidden');
+        if (reqId !== cameraStreamReqId) return;
+        let msg = 'Camera access was denied or unavailable.';
+        if (lastErr && lastErr.name === 'NotAllowedError') {
+          msg = 'Camera permission denied. Allow camera access and tap Retry Camera.';
+        } else if (lastErr && lastErr.name === 'NotReadableError') {
+          msg = 'Camera is in use by another app or failed to start. Tap Retry Camera.';
+        } else if (lastErr && lastErr.name === 'NotFoundError') {
+          msg = 'No rear camera found on this device. You can import a photo instead.';
+        }
+        showCameraError(msg);
         return;
       }
 
-      if (document.getElementById('cameraModal').classList.contains('hidden')) {
-        stream.getTracks().forEach(t => t.stop());
+      if (reqId !== cameraStreamReqId || document.getElementById('cameraModal').classList.contains('hidden')) {
+        try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
         return;
       }
 
       state.cameraStream = stream;
+      const track = stream.getVideoTracks()[0];
+      if (track) {
+        track.addEventListener('ended', () => {
+          if (isStoppingCameraStream || isCapturingCamera || reqId !== cameraStreamReqId) return;
+          const modal = document.getElementById('cameraModal');
+          if (modal && !modal.classList.contains('hidden')) {
+            stopCameraStream();
+            showCameraError('Camera connection closed unexpectedly. Tap Retry Camera.');
+          }
+        });
+      }
+
       video.srcObject = stream;
       try { await video.play(); } catch (_) {}
+      await waitForVideoReady(video, reqId, 1500);
 
-      const track = stream.getVideoTracks()[0];
+      if (reqId !== cameraStreamReqId || document.getElementById('cameraModal').classList.contains('hidden')) {
+        stopCameraStream();
+        return;
+      }
+
       if (track && typeof track.getCapabilities === 'function') {
         try {
           const caps = track.getCapabilities();
@@ -465,21 +564,35 @@
     }
 
     function stopCameraStream() {
-      state.cameraTorchOn = false;
-      if (state.cameraStream) {
-        state.cameraStream.getTracks().forEach(t => t.stop());
-        state.cameraStream = null;
+      isStoppingCameraStream = true;
+      try {
+        state.cameraTorchOn = false;
+        if (state.cameraStream) {
+          state.cameraStream.getTracks().forEach(t => {
+            try { t.stop(); } catch (_) {}
+          });
+          state.cameraStream = null;
+        }
+        const video = document.getElementById('cameraVideo');
+        if (video) {
+          try { video.pause(); } catch (_) {}
+          video.srcObject = null;
+        }
+      } finally {
+        isStoppingCameraStream = false;
       }
-      const video = document.getElementById('cameraVideo');
-      if (video) video.srcObject = null;
     }
 
     function closeCameraModal() {
+      cameraStreamReqId++;
       stopCameraStream();
       document.getElementById('cameraModal').classList.add('hidden');
     }
 
     function drawCoveredCameraCrop(drawable, srcW, srcH, viewRatio) {
+      if (!drawable || !srcW || !srcH) {
+        throw new Error('Camera frame is not available.');
+      }
       let sx = 0, sy = 0, sw = srcW, sh = srcH;
       const srcRatio = srcW / Math.max(1, srcH);
       if (viewRatio > 0.1 && Math.abs(srcRatio - viewRatio) > 0.01) {
@@ -492,25 +605,40 @@
         }
       }
 
-      const maxDim = 2800;
+      const maxDim = 1920;
       const scale = Math.min(1, maxDim / Math.max(sw, sh, 1));
       const c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(sw * scale));
-      c.height = Math.max(1, Math.round(sh * scale));
-      const ctx = c.getContext('2d');
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(drawable, sx, sy, sw, sh, 0, 0, c.width, c.height);
-      return c.toDataURL('image/jpeg', 0.95);
+      try {
+        c.width = Math.max(1, Math.round(sw * scale));
+        c.height = Math.max(1, Math.round(sh * scale));
+        const ctx = c.getContext('2d');
+        if (!ctx) {
+          throw new Error('Unable to allocate camera capture buffer.');
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(drawable, sx, sy, sw, sh, 0, 0, c.width, c.height);
+        const url = c.toDataURL('image/jpeg', 0.94);
+        if (!isValidImageDataUrl(url)) {
+          throw new Error('Captured photo could not be encoded.');
+        }
+        return url;
+      } finally {
+        freeCanvas(c);
+      }
     }
 
     async function captureCameraPhoto() {
+      if (isCapturingCamera) return;
       const video = document.getElementById('cameraVideo');
-      if (!video || !video.videoWidth) {
-        showToast('Camera is not ready yet');
+      const modal = document.getElementById('cameraModal');
+      if (!video || !state.cameraStream) {
+        showCameraError('Camera stream is closed. Tap Retry Camera.');
         return;
       }
 
+      isCapturingCamera = true;
+      const myReqId = cameraStreamReqId;
       const captureBtn = document.getElementById('cameraCaptureBtn');
       const beam = document.getElementById('cameraScannerBeam');
       const flash = document.getElementById('cameraCaptureFlash');
@@ -524,38 +652,33 @@
       const viewRatio = (rect.width && rect.height) ? (rect.width / rect.height) : 0.5;
 
       try {
-        const track = state.cameraStream && state.cameraStream.getVideoTracks()[0];
-        const scanDelay = new Promise(r => setTimeout(r, 340));
+        const ready = await waitForVideoReady(video, myReqId, 600);
+        if (myReqId !== cameraStreamReqId || (modal && modal.classList.contains('hidden'))) return;
+        const activeTrack = state.cameraStream && state.cameraStream.getVideoTracks()[0];
+        if (!ready || !video.videoWidth || !video.videoHeight || (activeTrack && activeTrack.readyState !== 'live')) {
+          throw new Error('Camera is not ready or was closed. Tap Retry Camera.');
+        }
 
-        const grabFrame = async () => {
-          // Prefer full-sensor hardware ImageCapture when available, with a quick timeout fallback
-          if (track && track.readyState === 'live' && typeof window.ImageCapture === 'function') {
-            try {
-              const ic = new window.ImageCapture(track);
-              const blob = await Promise.race([
-                ic.takePhoto(),
-                new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 1400))
-              ]);
-              const bmp = await createImageBitmap(blob);
-              const url = drawCoveredCameraCrop(bmp, bmp.width, bmp.height, viewRatio);
-              try { bmp.close(); } catch (_) {}
-              return url;
-            } catch (_) {}
-          }
-          return drawCoveredCameraCrop(video, video.videoWidth, video.videoHeight, viewRatio);
-        };
+        // Grab covered 9:18 frame directly from live stream (avoids mobile 48MP takePhoto OOM & HAL stop crashes)
+        const dataUrl = drawCoveredCameraCrop(video, video.videoWidth, video.videoHeight, viewRatio);
+        try { video.pause(); } catch (_) {}
 
-        const [dataUrl] = await Promise.all([
-          grabFrame().then(url => {
-            try { video.pause(); } catch (_) {}
-            return url;
-          }),
-          scanDelay
-        ]);
-        if (document.getElementById('cameraModal').classList.contains('hidden')) return;
-        closeCameraModal();
+        await new Promise(r => setTimeout(r, 320));
+        if (myReqId !== cameraStreamReqId || (modal && modal.classList.contains('hidden'))) return;
+
+        // Free heavy live stream buffers before opening cropper canvases, keeping modal as fallback until cropView renders
+        stopCameraStream();
         await openCropModeForCapture(dataUrl);
+        if (modal) modal.classList.add('hidden');
+      } catch (err) {
+        console.error('captureCameraPhoto error:', err);
+        stopCameraStream();
+        if (document.getElementById('cropView') && !document.getElementById('cropView').classList.contains('hidden')) {
+          closeCropMode();
+        }
+        showCameraError((err && err.message) ? err.message : 'Scan failed. Tap Retry Camera or import a photo instead.');
       } finally {
+        isCapturingCamera = false;
         if (captureBtn) captureBtn.disabled = false;
         if (beam) beam.classList.remove('is-capturing');
         if (flash) flash.classList.add('hidden');
@@ -2173,8 +2296,37 @@
       return true;
     }
 
+    function showCropError(msg) {
+      const banner = document.getElementById('cropErrorBanner');
+      const msgEl = document.getElementById('cropErrorMsg');
+      if (msgEl && msg) msgEl.textContent = msg;
+      if (banner) banner.classList.remove('hidden');
+    }
+
+    function hideCropError() {
+      const banner = document.getElementById('cropErrorBanner');
+      if (banner) banner.classList.add('hidden');
+    }
+
+    function clearCropPreviewCache() {
+      if (state.crop.previewCache && typeof state.crop.previewCache === 'object') {
+        Object.values(state.crop.previewCache).forEach(freeCanvas);
+      }
+      state.crop.previewCache = {};
+    }
+
     async function initCropSession(src, fromCamera, defaultEnhance, autoDetectOnOpen) {
-      state.crop.sourceImg = await loadImage(src);
+      if (!src) throw new Error('Captured photo is empty.');
+      const img = await loadImage(src);
+      if (!img || !img.naturalWidth || !img.naturalHeight) {
+        throw new Error('Captured image could not be decoded.');
+      }
+      hideCropError();
+      clearCropPreviewCache();
+      freeCanvas(state.crop.rawCanvas);
+      freeCanvas(state.crop.previewRawCanvas);
+
+      state.crop.sourceImg = img;
       state.crop.rawCanvas = null;
       state.crop.previewRawCanvas = null;
       state.crop.previewCache = {};
@@ -2205,6 +2357,7 @@
         autoDetectDocumentQuad(false);
       }
       fitCropCanvasToStage();
+      requestAnimationFrame(fitCropCanvasToStage);
       updateCropOverlayUI();
     }
 
@@ -2220,16 +2373,26 @@
       const defaultEnhance = (!page.cropEnhanced && (page.type === 'camera' || page.type === 'image'))
         ? 'crystal'
         : 'original';
-      await initCropSession(page.baseSrc, false, defaultEnhance, false);
+      try {
+        await initCropSession(page.baseSrc, false, defaultEnhance, false);
+      } catch (err) {
+        console.error('openCropMode error:', err);
+      }
     }
 
     function closeCropMode() {
       document.getElementById('cropView').classList.add('hidden');
       hideCropLoupe();
+      hideCropError();
       state.crop.fromCamera = false;
-      state.crop.previewCache = {};
+      state.crop.sourceImg = null;
+      clearCropPreviewCache();
+      freeCanvas(state.crop.rawCanvas);
+      freeCanvas(state.crop.previewRawCanvas);
       state.crop.rawCanvas = null;
       state.crop.previewRawCanvas = null;
+      const cropCanvas = document.getElementById('cropCanvas');
+      if (cropCanvas) freeCanvas(cropCanvas);
       syncViewerFilterTemplatesVisibility();
     }
 
@@ -2330,18 +2493,23 @@
 
     function renderCropCanvas() {
       const img = state.crop.sourceImg;
-      if (!img) return;
+      if (!img || !img.naturalWidth || !img.naturalHeight) return;
       const deg = ((state.crop.rotation % 360) + 360) % 360;
       const swap = deg === 90 || deg === 270;
       const rawW = swap ? img.naturalHeight : img.naturalWidth;
       const rawH = swap ? img.naturalWidth : img.naturalHeight;
-      const maxWorkingDim = 3000;
+      const maxWorkingDim = 2200;
       const scale = Math.min(1, maxWorkingDim / Math.max(rawW, rawH, 1));
+
+      clearCropPreviewCache();
+      freeCanvas(state.crop.rawCanvas);
+      freeCanvas(state.crop.previewRawCanvas);
 
       const rawCanvas = document.createElement('canvas');
       rawCanvas.width = Math.max(1, Math.round(rawW * scale));
       rawCanvas.height = Math.max(1, Math.round(rawH * scale));
       const rctx = rawCanvas.getContext('2d');
+      if (!rctx) throw new Error('Unable to allocate crop working canvas.');
       rctx.save();
       rctx.fillStyle = '#ffffff';
       rctx.fillRect(0, 0, rawCanvas.width, rawCanvas.height);
@@ -2355,12 +2523,13 @@
       rctx.restore();
       state.crop.rawCanvas = rawCanvas;
 
-      const maxPreviewDim = 1500;
+      const maxPreviewDim = 1200;
       const prevScale = Math.min(1, maxPreviewDim / Math.max(rawCanvas.width, rawCanvas.height, 1));
       const prevCanvas = document.createElement('canvas');
       prevCanvas.width = Math.max(1, Math.round(rawCanvas.width * prevScale));
       prevCanvas.height = Math.max(1, Math.round(rawCanvas.height * prevScale));
       const pctx = prevCanvas.getContext('2d');
+      if (!pctx) throw new Error('Unable to allocate crop preview canvas.');
       pctx.imageSmoothingEnabled = true;
       pctx.imageSmoothingQuality = 'high';
       pctx.drawImage(rawCanvas, 0, 0, prevCanvas.width, prevCanvas.height);
@@ -2382,6 +2551,7 @@
       }
 
       const ctx = c.getContext('2d');
+      if (!ctx) return;
       const mode = state.crop.enhanceMode || 'original';
       const cacheKey = `${((state.crop.rotation % 360) + 360) % 360}_${mode}`;
 
@@ -2390,14 +2560,24 @@
       } else if (state.crop.previewCache && state.crop.previewCache[cacheKey]) {
         ctx.drawImage(state.crop.previewCache[cacheKey], 0, 0);
       } else {
+        if (!state.crop.previewCache) state.crop.previewCache = {};
+        const keys = Object.keys(state.crop.previewCache);
+        if (keys.length >= 2) {
+          freeCanvas(state.crop.previewCache[keys[0]]);
+          delete state.crop.previewCache[keys[0]];
+        }
         const cached = document.createElement('canvas');
         cached.width = prevRaw.width;
         cached.height = prevRaw.height;
-        cached.getContext('2d').drawImage(prevRaw, 0, 0);
-        enhanceDocumentCanvas(cached, mode);
-        if (!state.crop.previewCache) state.crop.previewCache = {};
-        state.crop.previewCache[cacheKey] = cached;
-        ctx.drawImage(cached, 0, 0);
+        const cctx = cached.getContext('2d');
+        if (cctx) {
+          cctx.drawImage(prevRaw, 0, 0);
+          enhanceDocumentCanvas(cached, mode);
+          state.crop.previewCache[cacheKey] = cached;
+          ctx.drawImage(cached, 0, 0);
+        } else {
+          ctx.drawImage(prevRaw, 0, 0);
+        }
       }
 
       fitCropCanvasToStage();
@@ -3087,6 +3267,9 @@
     }
 
     function perspectiveWarpCanvas(srcCanvas, corners, targetRatio = null) {
+      if (!srcCanvas || !srcCanvas.width || !srcCanvas.height) {
+        throw new Error('Source image buffer is unavailable.');
+      }
       const srcW = srcCanvas.width;
       const srcH = srcCanvas.height;
       const p0 = { x: corners.tl.x * srcW, y: corners.tl.y * srcH };
@@ -3100,7 +3283,7 @@
         Math.abs(p0.y - p1.y) < 1.5 &&
         Math.abs(p3.y - p2.y) < 1.5;
 
-      const maxOutDim = 2400;
+      const maxOutDim = 2200;
 
       if (isAxisRect) {
         const sx = Math.max(0, Math.round(Math.min(p0.x, p3.x)));
@@ -3115,6 +3298,10 @@
         out.width = outW;
         out.height = outH;
         const octx = out.getContext('2d');
+        if (!octx) {
+          freeCanvas(out);
+          throw new Error('Unable to allocate crop output buffer.');
+        }
         octx.fillStyle = '#ffffff';
         octx.fillRect(0, 0, outW, outH);
         octx.imageSmoothingEnabled = true;
@@ -3155,11 +3342,16 @@
       const f = p0.y;
 
       const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+      if (!sctx) throw new Error('Unable to read source crop canvas.');
       const srcData = sctx.getImageData(0, 0, srcW, srcH).data;
       const out = document.createElement('canvas');
       out.width = outW;
       out.height = outH;
       const octx = out.getContext('2d');
+      if (!octx) {
+        freeCanvas(out);
+        throw new Error('Unable to allocate crop output buffer.');
+      }
       const outImg = octx.createImageData(outW, outH);
       const dst = outImg.data;
 
@@ -3223,6 +3415,7 @@
       if (w < 4 || h < 4) return canvas;
 
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return canvas;
       const imgData = ctx.getImageData(0, 0, w, h);
       const data = imgData.data;
 
@@ -3413,36 +3606,47 @@
         }
       }
 
-      // 3. Thresholded edge-aware unsharp mask (sharpens glyphs cleanly without amplifying paper grain)
-      const copy = new Uint8ClampedArray(data);
+      // 3. Thresholded edge-aware unsharp mask using a 2-row rolling buffer (saves >20MB on mobile)
+      const rowStride = w * 4;
+      let prevRow = new Uint8ClampedArray(rowStride);
+      let currRow = new Uint8ClampedArray(rowStride);
+      prevRow.set(data.subarray(0, rowStride));
+      currRow.set(data.subarray(rowStride, rowStride * 2));
+
       const sharpStrength = isBw ? 0.65 : isMagic ? 0.58 : 0.55;
       const noiseGate = 4.5;
 
       for (let y = 1; y < h - 1; y++) {
+        const nextOff = (y + 1) * rowStride;
+        const outOff = y * rowStride;
         for (let x = 1; x < w - 1; x++) {
-          const i = (y * w + x) * 4;
-          const up = ((y - 1) * w + x) * 4;
-          const dn = ((y + 1) * w + x) * 4;
-          const lt = (y * w + (x - 1)) * 4;
-          const rt = (y * w + (x + 1)) * 4;
-          const ul = ((y - 1) * w + (x - 1)) * 4;
-          const ur = ((y - 1) * w + (x + 1)) * 4;
-          const dl = ((y + 1) * w + (x - 1)) * 4;
-          const dr = ((y + 1) * w + (x + 1)) * 4;
+          const xi = x * 4;
+          const xl = xi - 4;
+          const xr = xi + 4;
+          const di = outOff + xi;
+          const dnC = nextOff + xi;
+          const dnL = nextOff + xl;
+          const dnR = nextOff + xr;
 
           for (let c = 0; c < 3; c++) {
-            const center = copy[i + c];
+            const center = currRow[xi + c];
             const blur = (
               4 * center +
-              2 * (copy[up + c] + copy[dn + c] + copy[lt + c] + copy[rt + c]) +
-              copy[ul + c] + copy[ur + c] + copy[dl + c] + copy[dr + c]
+              2 * (prevRow[xi + c] + data[dnC + c] + currRow[xl + c] + currRow[xr + c]) +
+              prevRow[xl + c] + prevRow[xr + c] + data[dnL + c] + data[dnR + c]
             ) * 0.0625;
             const diff = center - blur;
             if (diff > noiseGate || diff < -noiseGate) {
               const v = center + diff * sharpStrength;
-              data[i + c] = v < 0 ? 0 : v > 255 ? 255 : v;
+              data[di + c] = v < 0 ? 0 : v > 255 ? 255 : v;
             }
           }
+        }
+        if (y + 1 < h - 1) {
+          prevRow.set(data.subarray(nextOff, nextOff + rowStride));
+          const tmp = prevRow;
+          prevRow = currRow;
+          currRow = tmp;
         }
       }
 
@@ -3451,6 +3655,7 @@
     }
 
     async function applyCropAndProceed() {
+      hideCropError();
       const c = state.crop.corners;
       const eps = 0.002;
       const isFullRect =
@@ -3470,12 +3675,20 @@
       const applyBtn = document.getElementById('applyCropBtn');
       if (applyBtn) applyBtn.disabled = true;
 
+      let out = null;
       try {
+        clearCropPreviewCache();
         const srcCanvas = state.crop.rawCanvas || document.getElementById('cropCanvas');
-        const out = perspectiveWarpCanvas(srcCanvas, c, state.crop.aspectRatio);
+        out = perspectiveWarpCanvas(srcCanvas, c, state.crop.aspectRatio);
         enhanceDocumentCanvas(out, state.crop.enhanceMode);
 
-        const newBase = out.toDataURL('image/jpeg', 0.95);
+        const newBase = out.toDataURL('image/jpeg', 0.94);
+        if (!isValidImageDataUrl(newBase)) {
+          throw new Error('Unable to encode cropped document image.');
+        }
+        freeCanvas(out);
+        out = null;
+
         const thumbSrc = await generateThumbnail(newBase);
         const enhanceApplied = state.crop.enhanceMode !== 'original';
 
@@ -3512,7 +3725,11 @@
           updateWorkspaceUI();
           showToast(enhanceApplied ? 'Crystal-clear crop applied!' : 'Crop & rotation applied');
         }
+      } catch (err) {
+        console.error('applyCropAndProceed error:', err);
+        showCropError((err && err.message) ? err.message : 'Unable to apply crop. Please try again.');
       } finally {
+        if (out) freeCanvas(out);
         if (applyBtn) applyBtn.disabled = false;
       }
     }

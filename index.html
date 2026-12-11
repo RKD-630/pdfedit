@@ -639,6 +639,13 @@
       </div>
     </header>
 
+    <div id="cropErrorBanner"
+      class="hidden bg-rose-950/90 border-b border-rose-500/40 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 text-xs text-rose-100 shrink-0">
+      <span id="cropErrorMsg" class="truncate font-medium">Unable to process image. Please try again.</span>
+      <button type="button" onclick="hideCropError()"
+        class="px-2 py-0.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 font-semibold shrink-0 transition">Dismiss</button>
+    </div>
+
     <div id="cropStage"
       class="flex-1 min-h-0 relative flex items-center justify-center p-5 sm:p-7 overflow-hidden touch-none">
       <div id="cropContainer" class="relative inline-flex items-center justify-center select-none touch-none">
