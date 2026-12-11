@@ -46,8 +46,8 @@
     <!-- Top Header: App Name + Theme Toggle | Page Count, Rename, Page Number, Add Front Pg, Grid/List, Save -->
     <header class="sticky top-0 z-30 t-surface border-b backdrop-blur-md px-3 sm:px-5 py-3">
       <div class="max-w-7xl mx-auto flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
-        <!-- Left: Brand + Theme Toggle immediately after name -->
-        <div class="flex items-center gap-2 min-w-0">
+        <!-- Left: Brand (and Theme Toggle on far right in mobile view) -->
+        <div class="w-full sm:w-auto flex items-center gap-2 min-w-0">
           <div
             class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center shadow-md shadow-indigo-600/25 shrink-0">
             <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -60,7 +60,7 @@
           </div>
           <h1 class="text-sm sm:text-base font-extrabold tracking-tight t-text truncate">DocuScan Studio</h1>
           <button id="themeToggleBtn" onclick="toggleTheme()"
-            class="p-2 rounded-xl t-elevated border transition shrink-0" title="Toggle Light / Dark Theme"
+            class="ml-auto sm:ml-0 p-2 rounded-xl t-elevated border transition shrink-0" title="Toggle Light / Dark Theme"
             aria-label="Toggle Light or Dark Theme">
             <svg id="themeIconSun" class="hidden w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -82,14 +82,14 @@
         </div>
 
         <!-- Right: Page Count, Rename PDF, Page Number, Add Front Pg, Grid/List Toggle, Save PDF -->
-        <div class="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 shrink-0">
+        <div class="w-full sm:w-auto flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
           <span id="workspacePageCount"
             class="hidden sm:inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-500/15 text-indigo-400 border border-indigo-500/25">
             0 pages
           </span>
 
           <button onclick="openRenameModal()"
-            class="px-2.5 py-2 rounded-xl t-elevated border text-xs font-medium flex items-center gap-1.5 transition max-w-[125px] sm:max-w-[190px]"
+            class="mr-auto sm:mr-0 px-2.5 py-2 rounded-xl t-elevated border text-xs font-medium flex items-center gap-1.5 transition max-w-[125px] sm:max-w-[190px]"
             title="Rename PDF">
             <svg class="w-3.5 h-3.5 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
