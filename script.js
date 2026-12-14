@@ -56,8 +56,8 @@
       cameraFacing: 'environment',
       cameraTorchOn: false,
       cameraGridVisible: true,
-      cameraZoom: 1.2,
-      cameraDigitalZoom: 1.2,
+      cameraZoom: 0.8,
+      cameraDigitalZoom: 0.8,
       pageNumbers: {
         enabled: false,
         position: 'footer',
@@ -412,57 +412,216 @@
       });
     }
 
-    const DEFAULT_CAMERA_ZOOM = 1.2;
-    const CAMERA_ZOOM_STEPS = [1.2, 1.5, 1.0];
+    const MIN_CAMERA_ZOOM = 0.5;
+    const MAX_CAMERA_ZOOM = 2.0;
+    const DEFAULT_CAMERA_ZOOM = 0.8;
+    const CAMERA_ZOOM_STEPS = [0.8, 1.0, 1.2, 1.5];
+    let cameraZoomHwBusy = false;
+    let cameraZoomHwPending = null;
+    let cameraZoomSuppressClick = false;
+
+    function clampCameraZoom(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return DEFAULT_CAMERA_ZOOM;
+      const clamped = Math.max(MIN_CAMERA_ZOOM, Math.min(MAX_CAMERA_ZOOM, n));
+      return Math.round(clamped * 100) / 100;
+    }
+
+    function computeDigitalZoomForRender(targetZoom, track) {
+      let hwActual = 1;
+      if (track && typeof track.getCapabilities === 'function' && typeof track.getSettings === 'function') {
+        try {
+          const caps = track.getCapabilities();
+          const settings = track.getSettings();
+          if (caps && caps.zoom && typeof settings.zoom === 'number' && settings.zoom > 0) {
+            hwActual = settings.zoom;
+          }
+        } catch (_) {}
+      }
+      return Math.max(MIN_CAMERA_ZOOM, targetZoom / hwActual);
+    }
 
     function syncCameraZoomUI() {
+      const zoom = clampCameraZoom(state.cameraZoom ?? DEFAULT_CAMERA_ZOOM);
+      const pct = Math.round(zoom * 100);
       const btn = document.getElementById('cameraZoomBtn');
-      const pct = Math.round((state.cameraZoom || DEFAULT_CAMERA_ZOOM) * 100);
       if (btn) {
         btn.textContent = `${pct}%`;
-        btn.className = pct > 100
+        btn.className = pct !== 100
           ? 'px-2 sm:px-2.5 py-1.5 rounded-xl bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 text-xs font-bold whitespace-nowrap backdrop-blur-sm transition'
           : 'px-2 sm:px-2.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-slate-200 text-xs font-semibold whitespace-nowrap backdrop-blur-sm transition';
       }
+
+      const dragLabel = document.getElementById('cameraZoomDragLabel');
+      const dragSlider = document.getElementById('cameraZoomDragBtn');
+      const trackFill = document.getElementById('cameraZoomTrackFill');
+      if (dragLabel) dragLabel.textContent = `${pct}%`;
+      if (dragSlider) dragSlider.setAttribute('aria-valuenow', String(pct));
+      if (trackFill) {
+        const ratioPct = Math.max(0, Math.min(100, ((zoom - MIN_CAMERA_ZOOM) / (MAX_CAMERA_ZOOM - MIN_CAMERA_ZOOM)) * 100));
+        trackFill.style.width = `${ratioPct.toFixed(1)}%`;
+      }
+
       const video = document.getElementById('cameraVideo');
+      const shell = document.getElementById('cameraShell');
       if (video) {
         const dz = state.cameraDigitalZoom || 1;
-        video.style.transformOrigin = 'center center';
-        video.style.transform = dz > 1.005 ? `scale(${dz})` : '';
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        const rect = shell && shell.getBoundingClientRect();
+        if (vw && vh && rect && rect.width && rect.height) {
+          const coverScale = Math.max(rect.width / vw, rect.height / vh);
+          video.style.width = `${(vw * coverScale).toFixed(2)}px`;
+          video.style.height = `${(vh * coverScale).toFixed(2)}px`;
+          video.style.maxWidth = 'none';
+          video.style.maxHeight = 'none';
+          video.style.left = '50%';
+          video.style.top = '50%';
+          video.style.right = 'auto';
+          video.style.bottom = 'auto';
+          video.style.objectFit = 'fill';
+          video.style.transformOrigin = 'center center';
+          video.style.transform = `translate(-50%, -50%) scale(${dz})`;
+        } else {
+          video.style.width = '';
+          video.style.height = '';
+          video.style.maxWidth = '';
+          video.style.maxHeight = '';
+          video.style.left = '';
+          video.style.top = '';
+          video.style.right = '';
+          video.style.bottom = '';
+          video.style.objectFit = '';
+          video.style.transformOrigin = 'center center';
+          video.style.transform = Math.abs(dz - 1) > 0.005 ? `scale(${dz})` : '';
+        }
+      }
+    }
+
+    async function flushPendingHardwareCameraZoom() {
+      if (cameraZoomHwBusy) return;
+      cameraZoomHwBusy = true;
+      try {
+        while (cameraZoomHwPending !== null) {
+          const z = cameraZoomHwPending;
+          cameraZoomHwPending = null;
+          const track = state.cameraStream && state.cameraStream.getVideoTracks()[0];
+          if (!track || typeof track.getCapabilities !== 'function' || typeof track.applyConstraints !== 'function' || typeof track.getSettings !== 'function') {
+            continue;
+          }
+          try {
+            const caps = track.getCapabilities();
+            const before = track.getSettings();
+            if (caps && caps.zoom && typeof before.zoom === 'number') {
+              const hwTarget = Math.min(caps.zoom.max, Math.max(caps.zoom.min, z));
+              await track.applyConstraints({ advanced: [{ zoom: hwTarget }] });
+              if (state.cameraStream?.getVideoTracks()[0] === track) {
+                state.cameraDigitalZoom = computeDigitalZoomForRender(state.cameraZoom, track);
+                syncCameraZoomUI();
+              }
+            }
+          } catch (_) {
+            state.cameraDigitalZoom = clampCameraZoom(state.cameraZoom);
+            syncCameraZoomUI();
+          }
+        }
+      } finally {
+        cameraZoomHwBusy = false;
+      }
+    }
+
+    function setCameraZoom(targetZoom = DEFAULT_CAMERA_ZOOM) {
+      const z = clampCameraZoom(targetZoom);
+      state.cameraZoom = z;
+      const track = state.cameraStream && state.cameraStream.getVideoTracks()[0];
+      state.cameraDigitalZoom = computeDigitalZoomForRender(z, track);
+      syncCameraZoomUI();
+      if (track) {
+        cameraZoomHwPending = z;
+        flushPendingHardwareCameraZoom();
       }
     }
 
     async function applyCameraZoom(targetZoom = DEFAULT_CAMERA_ZOOM) {
-      const z = Math.max(1, Math.min(2, Number(targetZoom) || DEFAULT_CAMERA_ZOOM));
-      state.cameraZoom = z;
-      state.cameraDigitalZoom = z;
+      setCameraZoom(targetZoom);
+    }
 
-      const track = state.cameraStream && state.cameraStream.getVideoTracks()[0];
-      if (track && typeof track.getCapabilities === 'function' && typeof track.applyConstraints === 'function' && typeof track.getSettings === 'function') {
-        try {
-          const caps = track.getCapabilities();
-          const before = track.getSettings();
-          if (caps && caps.zoom && typeof before.zoom === 'number') {
-            const hwTarget = Math.min(caps.zoom.max, Math.max(caps.zoom.min, z));
-            await track.applyConstraints({ advanced: [{ zoom: hwTarget }] });
-            if (state.cameraStream?.getVideoTracks()[0] !== track) return;
-            const after = track.getSettings();
-            if (typeof after.zoom === 'number' && after.zoom >= 1 && Math.abs(after.zoom - hwTarget) <= 0.12) {
-              state.cameraDigitalZoom = Math.max(1, z / after.zoom);
-            }
-          }
-        } catch (_) {
-          state.cameraDigitalZoom = z;
-        }
-      }
-      syncCameraZoomUI();
+    function nudgeCameraZoom(delta) {
+      setCameraZoom((state.cameraZoom ?? DEFAULT_CAMERA_ZOOM) + delta);
+    }
+
+    function onCameraZoomStepClick(delta) {
+      if (cameraZoomSuppressClick) return;
+      nudgeCameraZoom(delta);
     }
 
     async function cycleCameraZoom() {
-      const cur = state.cameraZoom || DEFAULT_CAMERA_ZOOM;
+      const cur = state.cameraZoom ?? DEFAULT_CAMERA_ZOOM;
       const idx = CAMERA_ZOOM_STEPS.findIndex(v => Math.abs(v - cur) < 0.05);
       const next = CAMERA_ZOOM_STEPS[(idx + 1) % CAMERA_ZOOM_STEPS.length];
       await applyCameraZoom(next);
+    }
+
+    function initCameraZoomControls() {
+      const ctrl = document.getElementById('cameraZoomControl');
+      const dragBtn = document.getElementById('cameraZoomDragBtn');
+      const dragLabel = document.getElementById('cameraZoomDragLabel');
+      if (!ctrl) return;
+
+      let dragging = false;
+      let moved = false;
+      let startX = 0;
+      let startZoom = DEFAULT_CAMERA_ZOOM;
+      let activePtrId = null;
+
+      ctrl.addEventListener('pointerdown', e => {
+        dragging = true;
+        moved = false;
+        startX = e.clientX;
+        startZoom = state.cameraZoom ?? DEFAULT_CAMERA_ZOOM;
+        activePtrId = e.pointerId;
+      });
+
+      window.addEventListener('pointermove', e => {
+        if (!dragging || e.pointerId !== activePtrId) return;
+        const dx = e.clientX - startX;
+        if (!moved && Math.abs(dx) <= 4) return;
+        moved = true;
+        if (e.cancelable) e.preventDefault();
+        // Drag left = Zoom Out (-), Drag right = Zoom In (+)
+        const nextZoom = clampCameraZoom(startZoom + dx / 120);
+        setCameraZoom(nextZoom);
+        if (dragLabel) {
+          const pct = Math.round(nextZoom * 100);
+          dragLabel.textContent = dx < 0 ? `Out ${pct}%` : `In ${pct}%`;
+        }
+      });
+
+      const endDrag = e => {
+        if (!dragging || (activePtrId !== null && e.pointerId !== activePtrId)) return;
+        dragging = false;
+        activePtrId = null;
+        if (moved) {
+          cameraZoomSuppressClick = true;
+          setTimeout(() => { cameraZoomSuppressClick = false; }, 60);
+          syncCameraZoomUI();
+        }
+      };
+
+      window.addEventListener('pointerup', endDrag);
+      window.addEventListener('pointercancel', endDrag);
+
+      if (dragBtn) {
+        dragBtn.addEventListener('dblclick', e => {
+          e.preventDefault();
+          setCameraZoom(DEFAULT_CAMERA_ZOOM);
+        });
+      }
+
+      window.addEventListener('resize', () => {
+        const modal = document.getElementById('cameraModal');
+        if (modal && !modal.classList.contains('hidden')) syncCameraZoomUI();
+      });
     }
 
     async function openCameraModal() {
@@ -636,8 +795,19 @@
         if (video) {
           try { video.pause(); } catch (_) {}
           video.srcObject = null;
+          video.style.width = '';
+          video.style.height = '';
+          video.style.maxWidth = '';
+          video.style.maxHeight = '';
+          video.style.left = '';
+          video.style.top = '';
+          video.style.right = '';
+          video.style.bottom = '';
+          video.style.objectFit = '';
           video.style.transform = '';
+          video.style.transformOrigin = '';
         }
+        cameraZoomHwPending = null;
       } finally {
         isStoppingCameraStream = false;
       }
@@ -653,23 +823,22 @@
       if (!drawable || !srcW || !srcH) {
         throw new Error('Camera frame is not available.');
       }
-      let sx = 0, sy = 0, sw = srcW, sh = srcH;
       const srcRatio = srcW / Math.max(1, srcH);
+      let coverW = srcW;
+      let coverH = srcH;
       if (viewRatio > 0.1 && Math.abs(srcRatio - viewRatio) > 0.01) {
         if (srcRatio > viewRatio) {
-          sw = Math.max(1, Math.round(srcH * viewRatio));
+          coverW = srcH * viewRatio;
         } else {
-          sh = Math.max(1, Math.round(srcW / viewRatio));
+          coverH = srcW / viewRatio;
         }
       }
 
-      const z = Math.max(1, Number(digitalZoom) || 1);
-      if (z > 1.005) {
-        sw = Math.max(1, Math.round(sw / z));
-        sh = Math.max(1, Math.round(sh / z));
-      }
-      sx = Math.max(0, Math.round((srcW - sw) / 2));
-      sy = Math.max(0, Math.round((srcH - sh) / 2));
+      const z = Math.max(MIN_CAMERA_ZOOM, Number(digitalZoom) || 1);
+      const sw = Math.min(srcW, Math.max(1, Math.round(coverW / z)));
+      const sh = Math.min(srcH, Math.max(1, Math.round(coverH / z)));
+      const sx = Math.max(0, Math.round((srcW - sw) / 2));
+      const sy = Math.max(0, Math.round((srcH - sh) / 2));
 
       const maxDim = 1920;
       const scale = Math.min(1, maxDim / Math.max(sw, sh, 1));
@@ -717,7 +886,6 @@
 
       const rect = (shell || video).getBoundingClientRect();
       const viewRatio = (rect.width && rect.height) ? (rect.width / rect.height) : 0.5;
-      const digitalZoom = state.cameraDigitalZoom || 1;
 
       try {
         const ready = await waitForVideoReady(video, myReqId, 600);
@@ -727,7 +895,8 @@
           throw new Error('Camera is not ready or was closed. Tap Retry Camera.');
         }
 
-        // Grab covered 9:18 frame matching active 120% camera zoom
+        const digitalZoom = state.cameraDigitalZoom || 1;
+        // Grab covered 9:18 frame matching active camera zoom (default 80%)
         const dataUrl = drawCoveredCameraCrop(video, video.videoWidth, video.videoHeight, viewRatio, digitalZoom);
         try { video.pause(); } catch (_) {}
 
@@ -4786,6 +4955,7 @@
     document.addEventListener('DOMContentLoaded', () => {
       initTheme();
       initCropHandles();
+      initCameraZoomControls();
       initEditTextControls();
       initEraserPointerEvents();
       initViewerZoomEdges();
