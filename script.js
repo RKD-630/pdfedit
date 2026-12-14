@@ -47,7 +47,7 @@
       activeFilterKey: 'brightness',
       exportFormat: 'pdf',
       exportQuality: 'standard',
-      exportPageFit: 'fit',
+      exportPageFit: 'a4',
       operationCancelled: false,
       notificationsEnabled: false,
       templateTarget: 'front',
@@ -56,9 +56,12 @@
       cameraFacing: 'environment',
       cameraTorchOn: false,
       cameraGridVisible: true,
-      cameraRatio: '16:9',
+      cameraRatio: '9:16',
       cameraZoom: 0.6,
       cameraDigitalZoom: 0.6,
+      cameraFocusMode: 'auto',
+      cameraFocusLevel: 0.5,
+      cameraFocusHwSupported: false,
       pageNumbers: {
         enabled: false,
         position: 'footer',
@@ -413,19 +416,180 @@
       });
     }
 
-    const MIN_CAMERA_ZOOM = 0.2;
+    const MIN_CAMERA_ZOOM = 0.05;
     const MAX_CAMERA_ZOOM = 3.0;
     const DEFAULT_CAMERA_ZOOM = 0.6;
-    const CAMERA_ZOOM_STEPS = [0.6, 1.0, 1.5, 2.0, 3.0, 0.2, 0.4];
+    const CAMERA_ZOOM_STEPS = [0.6, 1.0, 1.5, 2.0, 3.0, 0.05, 0.25];
     const CAMERA_RATIO_OPTIONS = [
-      { key: '16:9', label: '16:9 Scanner', cssAspect: '9 / 16', ratio: 9 / 16 },
-      { key: '18:9', label: '18:9 Scanner', cssAspect: '9 / 18', ratio: 9 / 18 },
-      { key: '20:9', label: '20:9 Scanner', cssAspect: '9 / 20', ratio: 9 / 20 },
-      { key: '21:9', label: '21:9 Scanner', cssAspect: '9 / 21', ratio: 9 / 21 }
+      { key: '9:16', label: '9:16 Scanner', cssAspect: '9 / 16', ratio: 9 / 16 },
+      { key: '9:18', label: '9:18 Scanner', cssAspect: '9 / 18', ratio: 9 / 18 },
+      { key: '9:20', label: '9:20 Scanner', cssAspect: '9 / 20', ratio: 9 / 20 },
+      { key: '9:21', label: '9:21 Scanner', cssAspect: '9 / 21', ratio: 9 / 21 }
     ];
     let cameraZoomHwBusy = false;
     let cameraZoomHwPending = null;
     let cameraZoomSuppressClick = false;
+    let cameraFocusHwBusy = false;
+    let cameraFocusHwPending = null;
+    let cameraFocusReticleTimer = null;
+
+    function clampCameraFocusLevel(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return 0.5;
+      return Math.round(Math.max(0, Math.min(1, n)) * 100) / 100;
+    }
+
+    function getCameraFocusCssFilter() {
+      if (state.cameraFocusMode !== 'manual' || state.cameraFocusHwSupported) return '';
+      const offset = (clampCameraFocusLevel(state.cameraFocusLevel) - 0.5);
+      const contrastPct = Math.round(100 + offset * 28);
+      const brightnessPct = Math.round(100 + offset * 16);
+      return `contrast(${contrastPct}%) brightness(${brightnessPct}%)`;
+    }
+
+    function syncCameraFocusUI() {
+      const level = clampCameraFocusLevel(state.cameraFocusLevel ?? 0.5);
+      const isManual = state.cameraFocusMode === 'manual';
+      const pct = Math.round(level * 100);
+
+      const autoBtn = document.getElementById('cameraFocusAutoBtn');
+      const track = document.getElementById('cameraFocusTrack');
+      const fill = document.getElementById('cameraFocusFill');
+      const pctEl = document.getElementById('cameraFocusPct');
+
+      if (autoBtn) {
+        autoBtn.textContent = isManual ? 'MF' : 'AF';
+        autoBtn.className = isManual
+          ? 'px-2 py-0.5 rounded-full bg-amber-500/25 border border-amber-400/70 text-amber-200 text-[10px] font-bold backdrop-blur-sm transition'
+          : 'px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 text-[10px] font-bold backdrop-blur-sm transition';
+      }
+      if (track) track.setAttribute('aria-valuenow', String(pct));
+      if (fill) fill.style.height = `${pct}%`;
+      if (pctEl) pctEl.textContent = isManual ? `${pct}%` : 'Auto';
+
+      const video = document.getElementById('cameraVideo');
+      if (video) {
+        video.style.filter = getCameraFocusCssFilter();
+      }
+    }
+
+    function pulseCameraFocusReticle(clientX, clientY) {
+      const reticle = document.getElementById('cameraFocusReticle');
+      const shell = document.getElementById('cameraShell');
+      if (!reticle || !shell) return;
+      const rect = shell.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = (typeof clientX === 'number') ? (clientX - rect.left) : rect.width / 2;
+      const y = (typeof clientY === 'number') ? (clientY - rect.top) : rect.height / 2;
+      reticle.style.left = `${Math.max(28, Math.min(rect.width - 28, x))}px`;
+      reticle.style.top = `${Math.max(56, Math.min(rect.height - 96, y))}px`;
+      reticle.classList.remove('hidden');
+      clearTimeout(cameraFocusReticleTimer);
+      cameraFocusReticleTimer = setTimeout(() => {
+        reticle.classList.add('hidden');
+      }, 950);
+    }
+
+    async function flushPendingHardwareCameraFocus() {
+      if (cameraFocusHwBusy) return;
+      cameraFocusHwBusy = true;
+      try {
+        while (cameraFocusHwPending !== null) {
+          const req = cameraFocusHwPending;
+          cameraFocusHwPending = null;
+          const track = state.cameraStream && state.cameraStream.getVideoTracks()[0];
+          if (!track || typeof track.getCapabilities !== 'function' || typeof track.applyConstraints !== 'function') {
+            continue;
+          }
+          try {
+            const caps = track.getCapabilities();
+            const modes = Array.isArray(caps?.focusMode) ? caps.focusMode : [];
+            if (req.mode === 'auto') {
+              if (modes.includes('continuous')) {
+                await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+              } else if (modes.includes('single-shot')) {
+                await track.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
+              }
+            } else if (req.mode === 'tap') {
+              const adv = {};
+              if (modes.includes('single-shot')) adv.focusMode = 'single-shot';
+              else if (modes.includes('continuous')) adv.focusMode = 'continuous';
+              if (caps && caps.pointsOfInterest && typeof req.nx === 'number' && typeof req.ny === 'number') {
+                adv.pointsOfInterest = [{ x: req.nx, y: req.ny }];
+              }
+              if (Object.keys(adv).length) {
+                await track.applyConstraints({ advanced: [adv] });
+              }
+            } else if (req.mode === 'manual') {
+              const fd = caps?.focusDistance;
+              if (modes.includes('manual') && fd && typeof fd.min === 'number' && typeof fd.max === 'number' && fd.max > fd.min) {
+                let dist = fd.min + (fd.max - fd.min) * req.level;
+                if (typeof fd.step === 'number' && fd.step > 0) {
+                  dist = fd.min + Math.round((dist - fd.min) / fd.step) * fd.step;
+                }
+                dist = Math.max(fd.min, Math.min(fd.max, dist));
+                await track.applyConstraints({ advanced: [{ focusMode: 'manual', focusDistance: dist }] });
+              } else if (modes.includes('continuous')) {
+                await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+              }
+            }
+          } catch (_) {}
+        }
+      } finally {
+        cameraFocusHwBusy = false;
+      }
+    }
+
+    function setCameraManualFocus(level) {
+      const clamped = clampCameraFocusLevel(level);
+      state.cameraFocusMode = 'manual';
+      state.cameraFocusLevel = clamped;
+      syncCameraFocusUI();
+      if (state.cameraStream) {
+        cameraFocusHwPending = { mode: 'manual', level: clamped };
+        flushPendingHardwareCameraFocus();
+      }
+    }
+
+    function resetCameraAutoFocus() {
+      state.cameraFocusMode = 'auto';
+      state.cameraFocusLevel = 0.5;
+      syncCameraFocusUI();
+      pulseCameraFocusReticle();
+      if (state.cameraStream) {
+        cameraFocusHwPending = { mode: 'auto' };
+        flushPendingHardwareCameraFocus();
+      }
+      const hintEl = document.getElementById('cameraScanHint');
+      if (hintEl && !isCapturingCamera) {
+        hintEl.textContent = 'Auto Focus Active';
+        setTimeout(() => {
+          if (hintEl && !isCapturingCamera) hintEl.textContent = 'Place document inside scanner light';
+        }, 1200);
+      }
+    }
+
+    function triggerCameraTapFocus(clientX, clientY) {
+      const shell = document.getElementById('cameraShell');
+      pulseCameraFocusReticle(clientX, clientY);
+      const rect = shell && shell.getBoundingClientRect();
+      const nx = rect && rect.width ? Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) : 0.5;
+      const ny = rect && rect.height ? Math.max(0, Math.min(1, (clientY - rect.top) / rect.height)) : 0.5;
+      state.cameraFocusMode = 'auto';
+      state.cameraFocusLevel = 0.5;
+      syncCameraFocusUI();
+      if (state.cameraStream) {
+        cameraFocusHwPending = { mode: 'tap', nx, ny };
+        flushPendingHardwareCameraFocus();
+      }
+      const hintEl = document.getElementById('cameraScanHint');
+      if (hintEl && !isCapturingCamera) {
+        hintEl.textContent = 'Focus Locked';
+        setTimeout(() => {
+          if (hintEl && !isCapturingCamera) hintEl.textContent = 'Place document inside scanner light';
+        }, 1000);
+      }
+    }
 
     function getActiveCameraRatioOption() {
       return CAMERA_RATIO_OPTIONS.find(o => o.key === state.cameraRatio) || CAMERA_RATIO_OPTIONS[0];
@@ -686,7 +850,7 @@
           if (!moved && Math.abs(dx) <= 4) return;
           moved = true;
           if (e.cancelable) e.preventDefault();
-          // Both sides: drag inward toward center = Zoom Out (20%), drag outward = Zoom In (300%)
+          // Both sides: drag inward toward center = Zoom Out (5%), drag outward = Zoom In (300%)
           const outwardDelta = startSide === 'left' ? -dx : dx;
           const nextZoom = clampCameraZoom(startZoom + outwardDelta / 75);
           setCameraZoom(nextZoom);
@@ -764,22 +928,88 @@
       bindEdgeZoom(document.getElementById('cameraZoomEdgeLeft'), 'left');
       bindEdgeZoom(document.getElementById('cameraZoomEdgeRight'), 'right');
 
-      // 3. Two-finger pinch on live camera screen (pinch in = Zoom Out, spread out = Zoom In)
+      // 3. Vertical Focus Drag Slider + Viewfinder 1-Finger Drag Up/Down Focus + 2-Finger Pinch Zoom
+      const focusTrack = document.getElementById('cameraFocusTrack');
+      const updateFocusHint = level => {
+        const pct = Math.round(clampCameraFocusLevel(level) * 100);
+        if (hintEl) hintEl.textContent = `Focus • ${pct}%`;
+      };
+      const resetFocusHint = () => {
+        if (hintEl && !isCapturingCamera) hintEl.textContent = 'Place document inside scanner light';
+      };
+
+      if (focusTrack) {
+        let fDragging = false;
+        let fStartY = 0;
+        let fStartLevel = 0.5;
+
+        focusTrack.addEventListener('pointerdown', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          fDragging = true;
+          fStartY = e.clientY;
+          fStartLevel = clampCameraFocusLevel(state.cameraFocusLevel ?? 0.5);
+          try { focusTrack.setPointerCapture(e.pointerId); } catch (_) {}
+          // Also allow jumping smoothly to touched track ratio or dragging vertically from current level
+          const tr = focusTrack.getBoundingClientRect();
+          if (tr.height > 10) {
+            const rel = Math.max(0, Math.min(1, 1 - (e.clientY - tr.top) / tr.height));
+            fStartLevel = rel;
+            setCameraManualFocus(rel);
+            updateFocusHint(rel);
+            pulseCameraFocusReticle();
+          }
+        });
+
+        focusTrack.addEventListener('pointermove', e => {
+          if (!fDragging) return;
+          if (e.cancelable) e.preventDefault();
+          e.stopPropagation();
+          const tr = focusTrack.getBoundingClientRect();
+          const span = Math.max(80, tr.height || 128);
+          // Drag up (dy < 0) increases focus; drag down (dy > 0) decreases focus
+          const dy = e.clientY - fStartY;
+          const nextLevel = clampCameraFocusLevel(fStartLevel - dy / span);
+          setCameraManualFocus(nextLevel);
+          updateFocusHint(nextLevel);
+        });
+
+        const endFocusTrack = e => {
+          if (!fDragging) return;
+          fDragging = false;
+          try { focusTrack.releasePointerCapture(e.pointerId); } catch (_) {}
+          resetFocusHint();
+        };
+
+        focusTrack.addEventListener('pointerup', endFocusTrack);
+        focusTrack.addEventListener('pointercancel', endFocusTrack);
+      }
+
       if (shell) {
         const shellPointers = new Map();
         let pinchActive = false;
         let pinchStartDist = 0;
         let pinchStartZoom = DEFAULT_CAMERA_ZOOM;
+        let focusDrag = null;
 
         shell.addEventListener('pointerdown', e => {
-          if (e.target.closest('button, label, #cameraZoomControl, #cameraErrorBox, .pdf-zoom-edge')) return;
+          if (e.target.closest('button, label, #cameraZoomControl, #cameraFocusControl, #cameraErrorBox, .pdf-zoom-edge')) return;
           shellPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
           if (shellPointers.size >= 2) {
             pinchActive = true;
+            focusDrag = null;
             const pts = Array.from(shellPointers.values());
             pinchStartDist = Math.max(10, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
             pinchStartZoom = state.cameraZoom ?? DEFAULT_CAMERA_ZOOM;
+            return;
           }
+          focusDrag = {
+            ptrId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            startFocus: clampCameraFocusLevel(state.cameraFocusLevel ?? 0.5),
+            moved: false
+          };
         });
 
         shell.addEventListener('pointermove', e => {
@@ -793,18 +1023,49 @@
             const nextZoom = clampCameraZoom(pinchStartZoom + delta / 90);
             setCameraZoom(nextZoom);
             updateZoomFeedback(nextZoom, delta);
+            return;
+          }
+          if (focusDrag && e.pointerId === focusDrag.ptrId && shellPointers.size === 1) {
+            const dx = e.clientX - focusDrag.startX;
+            const dy = e.clientY - focusDrag.startY;
+            if (!focusDrag.moved) {
+              if (Math.hypot(dx, dy) <= 8) return;
+              if (Math.abs(dy) >= Math.abs(dx)) {
+                focusDrag.moved = true;
+                pulseCameraFocusReticle(focusDrag.startX, focusDrag.startY);
+              } else {
+                focusDrag = null;
+                return;
+              }
+            }
+            if (focusDrag.moved) {
+              if (e.cancelable) e.preventDefault();
+              // Drag up (dy < 0) = increase focus; Drag down (dy > 0) = decrease focus
+              const nextFocus = clampCameraFocusLevel(focusDrag.startFocus - dy / 170);
+              setCameraManualFocus(nextFocus);
+              updateFocusHint(nextFocus);
+            }
           }
         });
 
-        const endShellPinch = e => {
+        const endShellPtr = e => {
+          const wasFocusTap = focusDrag && e.pointerId === focusDrag.ptrId && !focusDrag.moved && !pinchActive && e.type === 'pointerup';
+          const wasFocusDrag = focusDrag && e.pointerId === focusDrag.ptrId && focusDrag.moved;
+          if (focusDrag && e.pointerId === focusDrag.ptrId) {
+            focusDrag = null;
+          }
           shellPointers.delete(e.pointerId);
           if (pinchActive && shellPointers.size < 2) {
             pinchActive = false;
             resetZoomFeedback();
+          } else if (wasFocusDrag) {
+            resetFocusHint();
+          } else if (wasFocusTap) {
+            triggerCameraTapFocus(e.clientX, e.clientY);
           }
         };
-        shell.addEventListener('pointerup', endShellPinch);
-        shell.addEventListener('pointercancel', endShellPinch);
+        shell.addEventListener('pointerup', endShellPtr);
+        shell.addEventListener('pointercancel', endShellPtr);
       }
 
       window.addEventListener('resize', () => {
@@ -817,11 +1078,17 @@
       state.cameraTorchOn = false;
       state.cameraZoom = DEFAULT_CAMERA_ZOOM;
       state.cameraDigitalZoom = DEFAULT_CAMERA_ZOOM;
+      state.cameraFocusMode = 'auto';
+      state.cameraFocusLevel = 0.5;
+      state.cameraFocusHwSupported = false;
       isCapturingCamera = false;
+      const reticle = document.getElementById('cameraFocusReticle');
+      if (reticle) reticle.classList.add('hidden');
       const modal = document.getElementById('cameraModal');
       modal.classList.remove('hidden');
       syncCameraGridUI();
       syncCameraRatioUI();
+      syncCameraFocusUI();
       try {
         await startCameraStream();
       } catch (err) {
@@ -962,11 +1229,18 @@
             torchBtn.className = 'px-2 sm:px-2.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs font-semibold whitespace-nowrap backdrop-blur-sm transition';
             torchBtn.classList.remove('hidden');
           }
-          if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
-            track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+          if (caps && Array.isArray(caps.focusMode)) {
+            const fd = caps.focusDistance;
+            state.cameraFocusHwSupported = Boolean(
+              caps.focusMode.includes('manual') && fd && typeof fd.min === 'number' && typeof fd.max === 'number' && fd.max > fd.min
+            );
+            if (state.cameraFocusMode === 'auto' && caps.focusMode.includes('continuous')) {
+              track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+            }
           }
         } catch (_) {}
       }
+      syncCameraFocusUI();
       await applyCameraZoom(state.cameraZoom || DEFAULT_CAMERA_ZOOM);
     }
 
@@ -995,8 +1269,10 @@
           video.style.objectFit = '';
           video.style.transform = '';
           video.style.transformOrigin = '';
+          video.style.filter = '';
         }
         cameraZoomHwPending = null;
+        cameraFocusHwPending = null;
       } finally {
         isStoppingCameraStream = false;
       }
@@ -1018,7 +1294,7 @@
       }, 80);
     }
 
-    function drawCoveredCameraCrop(drawable, srcW, srcH, viewRatio, digitalZoom = 1) {
+    function drawCoveredCameraCrop(drawable, srcW, srcH, viewRatio, digitalZoom = 1, focusFilter = '') {
       if (!drawable || !srcW || !srcH) {
         throw new Error('Camera frame is not available.');
       }
@@ -1052,7 +1328,9 @@
         }
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
+        if (focusFilter) ctx.filter = focusFilter;
         ctx.drawImage(drawable, sx, sy, sw, sh, 0, 0, c.width, c.height);
+        ctx.filter = 'none';
         const url = c.toDataURL('image/jpeg', 0.94);
         if (!isValidImageDataUrl(url)) {
           throw new Error('Captured photo could not be encoded.');
@@ -1099,8 +1377,9 @@
         }
 
         const digitalZoom = state.cameraDigitalZoom || 1;
-        // Grab full-height frame matching active camera zoom (default 60%)
-        const dataUrl = drawCoveredCameraCrop(video, video.videoWidth, video.videoHeight, viewRatio, digitalZoom);
+        const focusFilter = getCameraFocusCssFilter();
+        // Grab full-height frame matching active camera zoom & focus clarity
+        const dataUrl = drawCoveredCameraCrop(video, video.videoWidth, video.videoHeight, viewRatio, digitalZoom, focusFilter);
         try { video.pause(); } catch (_) {}
 
         await new Promise(r => setTimeout(r, 320));
@@ -4610,6 +4889,7 @@
       if (!state.pages.length) { showToast('Add at least one page first'); return; }
       exportFileNameEdited = false;
       document.getElementById('exportFileName').value = getNextExportFileName(state.pdfName, state.exportFormat);
+      setExportPageFit(state.exportPageFit);
       updateExportHints();
       document.getElementById('saveModal').classList.remove('hidden');
     }
@@ -4653,15 +4933,17 @@
           ? 'export-fit-btn py-2 px-3 rounded-xl bg-indigo-600 border border-indigo-500 text-xs font-semibold text-white transition'
           : 'export-fit-btn py-2 px-3 rounded-xl t-elevated border text-xs font-semibold transition';
       });
+      updateExportHints();
     }
 
     function updateExportHints() {
       const count = state.pages.length;
       const turbo = document.getElementById('exportTurboToggle')?.checked;
       document.getElementById('exportPageSummary').textContent = `${count} ${count === 1 ? 'page' : 'pages'} ready`;
+      const sizeLabel = state.exportPageFit === 'a4' ? 'A4 Size • ' : '';
       document.getElementById('exportSpeedHint').textContent = state.exportFormat === 'zip'
         ? 'Instant STORE ZIP'
-        : (turbo ? 'Turbo Fast-Path ON' : 'Standard compression');
+        : `${sizeLabel}${turbo ? 'Turbo Fast-Path ON' : 'Standard compression'}`;
     }
 
     async function preparePageForExport(page, pageIdx, qCfg, turboMode) {
