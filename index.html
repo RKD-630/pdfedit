@@ -893,14 +893,46 @@
   <!-- 9:18 MOBILE DOCUMENT SCANNER CAMERA MODAL -->
   <div id="cameraModal" class="hidden fixed inset-0 z-[60] bg-black/95 flex items-center justify-center p-0 md:p-4">
     <div id="cameraShell"
-      class="relative w-full max-w-[max(320px,calc(100dvh*0.5))] h-[100dvh] md:h-[min(92dvh,860px)] md:w-auto md:aspect-[9/18] md:max-w-[95vw] bg-black text-white md:rounded-3xl md:border md:border-slate-700/80 overflow-hidden shadow-2xl flex flex-col">
-      <!-- Live 9:18 Camera Stream -->
+      class="relative w-full max-w-none h-[100dvh] md:h-[min(92dvh,860px)] md:w-auto md:aspect-[9/18] md:max-w-[95vw] bg-black text-white md:rounded-3xl md:border md:border-slate-700/80 overflow-hidden shadow-2xl flex flex-col">
+      <!-- Live Full-Screen Mobile Portrait Camera Stream -->
       <video id="cameraVideo" autoplay="" playsinline="" muted=""
         class="absolute inset-0 w-full h-full object-cover"></video>
 
+      <!-- Full-Screen Mobile Portrait Scanner Light & Alignment Area -->
+      <div class="absolute inset-2 sm:inset-3 z-10 pointer-events-none">
+        <div id="cameraScannerBox" class="relative w-full h-full rounded-2xl overflow-hidden">
+          <!-- 4 Glowing Corner Scanner Brackets -->
+          <span class="absolute top-0 left-0 w-7 h-7 border-t-[3px] border-l-[3px] border-emerald-400 rounded-tl-xl"></span>
+          <span class="absolute top-0 right-0 w-7 h-7 border-t-[3px] border-r-[3px] border-emerald-400 rounded-tr-xl"></span>
+          <span class="absolute bottom-0 left-0 w-7 h-7 border-b-[3px] border-l-[3px] border-emerald-400 rounded-bl-xl"></span>
+          <span class="absolute bottom-0 right-0 w-7 h-7 border-b-[3px] border-r-[3px] border-emerald-400 rounded-br-xl"></span>
+
+          <!-- Optional 3x3 Alignment Grid -->
+          <div id="cameraGridOverlay"
+            class="absolute inset-0 rounded-2xl border border-white/20 grid grid-cols-3 grid-rows-3">
+            <div class="border-r border-b border-white/10"></div>
+            <div class="border-r border-b border-white/10"></div>
+            <div class="border-b border-white/10"></div>
+            <div class="border-r border-b border-white/10"></div>
+            <div class="border-r border-b border-white/10"></div>
+            <div class="border-b border-white/10"></div>
+            <div class="border-r border-white/10"></div>
+            <div class="border-r border-white/10"></div>
+            <div></div>
+          </div>
+
+          <!-- Animated Scanner Light Sweeping Up & Down -->
+          <div id="cameraScannerBeam" class="camera-scanner-beam"></div>
+
+          <!-- Capture Shutter Flash Overlay -->
+          <div id="cameraCaptureFlash"
+            class="hidden absolute inset-0 bg-emerald-300/25 border-2 border-emerald-300 rounded-2xl"></div>
+        </div>
+      </div>
+
       <!-- Top Translucent Controls -->
       <div
-        class="relative z-20 px-3 py-3 bg-gradient-to-b from-black/85 via-black/45 to-transparent flex items-center justify-between gap-1.5 shrink-0">
+        class="relative z-20 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 bg-gradient-to-b from-black/80 via-black/40 to-transparent flex items-center justify-between gap-1.5 shrink-0">
         <button type="button" onclick="closeCameraModal()"
           class="px-2 sm:px-2.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 backdrop-blur-sm transition"
           title="Close Camera">
@@ -933,43 +965,6 @@
         </div>
       </div>
 
-      <!-- Center 9:18 Scanner Light & Alignment Frame -->
-      <div class="relative z-10 flex-1 min-h-0 flex items-center justify-center px-3.5 py-2 pointer-events-none">
-        <div id="cameraScannerBox" class="relative w-full h-full rounded-2xl overflow-hidden">
-          <!-- 4 Glowing Corner Scanner Brackets -->
-          <span class="absolute top-0 left-0 w-7 h-7 border-t-[3px] border-l-[3px] border-emerald-400 rounded-tl-xl"></span>
-          <span class="absolute top-0 right-0 w-7 h-7 border-t-[3px] border-r-[3px] border-emerald-400 rounded-tr-xl"></span>
-          <span class="absolute bottom-0 left-0 w-7 h-7 border-b-[3px] border-l-[3px] border-emerald-400 rounded-bl-xl"></span>
-          <span class="absolute bottom-0 right-0 w-7 h-7 border-b-[3px] border-r-[3px] border-emerald-400 rounded-br-xl"></span>
-
-          <!-- Optional 3x3 Alignment Grid -->
-          <div id="cameraGridOverlay"
-            class="absolute inset-0 rounded-2xl border border-white/20 grid grid-cols-3 grid-rows-3">
-            <div class="border-r border-b border-white/10"></div>
-            <div class="border-r border-b border-white/10"></div>
-            <div class="border-b border-white/10"></div>
-            <div class="border-r border-b border-white/10"></div>
-            <div class="border-r border-b border-white/10"></div>
-            <div class="border-b border-white/10"></div>
-            <div class="border-r border-white/10"></div>
-            <div class="border-r border-white/10"></div>
-            <div></div>
-          </div>
-
-          <!-- Animated Scanner Light Sweeping Up & Down -->
-          <div id="cameraScannerBeam" class="camera-scanner-beam"></div>
-
-          <!-- Capture Shutter Flash Overlay -->
-          <div id="cameraCaptureFlash"
-            class="hidden absolute inset-0 bg-emerald-300/25 border-2 border-emerald-300 rounded-2xl"></div>
-
-          <div id="cameraScanHint"
-            class="absolute bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/65 border border-white/15 text-[11px] font-medium text-slate-100 whitespace-nowrap backdrop-blur-sm">
-            Place document inside scanner light
-          </div>
-        </div>
-      </div>
-
       <!-- Camera Error Overlay -->
       <div id="cameraErrorBox"
         class="hidden absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center p-6 text-center z-30">
@@ -986,54 +981,64 @@
         </div>
       </div>
 
-      <!-- On-Screen Zoom Out / Drag Left-Right / Zoom In Bar -->
-      <div class="relative z-20 px-4 pt-1 pb-2 flex items-center justify-center shrink-0">
-        <div id="cameraZoomControl"
-          class="inline-flex items-center gap-1 px-1.5 py-1 rounded-full bg-black/65 border border-white/20 backdrop-blur-md shadow-lg select-none touch-none">
-          <button id="cameraZoomOutBtn" type="button" onclick="onCameraZoomStepClick(-0.1)"
-            class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-white text-sm font-bold flex items-center justify-center transition"
-            title="Zoom Out (-10%)" aria-label="Zoom Out">−</button>
-          <div id="cameraZoomDragBtn" role="slider"
-            aria-label="Drag left to Zoom Out, drag right to Zoom In" aria-valuemin="50" aria-valuemax="200"
-            aria-valuenow="60"
-            class="relative w-36 sm:w-44 h-7 rounded-full bg-white/10 overflow-hidden cursor-ew-resize flex items-center justify-between px-2.5 touch-none select-none"
-            title="Drag left for Zoom Out • Drag right for Zoom In">
-            <div id="cameraZoomTrackFill"
-              class="absolute inset-y-0 left-0 bg-emerald-500/35 border-r-2 border-emerald-400 pointer-events-none"
-              style="width: 6.7%"></div>
-            <span class="relative z-10 text-[10px] font-bold text-slate-300 pointer-events-none">◀ Out</span>
-            <span id="cameraZoomDragLabel" class="relative z-10 text-[11px] font-extrabold text-white pointer-events-none">60%</span>
-            <span class="relative z-10 text-[10px] font-bold text-slate-300 pointer-events-none">In ▶</span>
+      <!-- Bottom Translucent Scanner Hint, Drag Zoom Bar & Shutter Dock -->
+      <div class="mt-auto relative z-20 flex flex-col shrink-0 bg-gradient-to-t from-black/85 via-black/55 to-transparent">
+        <div class="flex justify-center px-3 pt-2 pb-1 pointer-events-none">
+          <div id="cameraScanHint"
+            class="px-3 py-1 rounded-full bg-black/65 border border-white/15 text-[11px] font-medium text-slate-100 whitespace-nowrap backdrop-blur-sm">
+            Place document inside scanner light
           </div>
-          <button id="cameraZoomInBtn" type="button" onclick="onCameraZoomStepClick(0.1)"
-            class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-white text-sm font-bold flex items-center justify-center transition"
-            title="Zoom In (+10%)" aria-label="Zoom In">+</button>
         </div>
-      </div>
 
-      <!-- Bottom Translucent Shutter Dock -->
-      <div
-        class="relative z-20 px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-center justify-between gap-3 shrink-0">
-        <label for="galleryImportInput" role="button" tabindex="0" onclick="closeCameraModalForGallery()"
-          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();closeCameraModalForGallery();triggerGalleryImport();}"
-          class="cursor-pointer p-3 sm:px-3 sm:py-2.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs font-semibold flex items-center justify-center gap-1.5 backdrop-blur-sm transition"
-          title="Open Mobile Gallery or Photos" aria-label="Gallery">
-          <svg class="w-5 h-5 sm:w-4 sm:h-4 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round">
-            <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
-            <circle cx="9" cy="9" r="2" />
-            <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
-          </svg>
-          <span class="hidden sm:inline">Gallery</span>
-        </label>
+        <!-- On-Screen Zoom Out / Drag Left-Right / Zoom In Bar -->
+        <div class="px-4 pt-1 pb-1.5 flex items-center justify-center shrink-0">
+          <div id="cameraZoomControl"
+            class="inline-flex items-center gap-1 px-1.5 py-1 rounded-full bg-black/65 border border-white/20 backdrop-blur-md shadow-lg select-none touch-none">
+            <button id="cameraZoomOutBtn" type="button" onclick="onCameraZoomStepClick(-0.1)"
+              class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-white text-sm font-bold flex items-center justify-center transition"
+              title="Zoom Out (-10%)" aria-label="Zoom Out">−</button>
+            <div id="cameraZoomDragBtn" role="slider"
+              aria-label="Drag left to Zoom Out, drag right to Zoom In" aria-valuemin="20" aria-valuemax="300"
+              aria-valuenow="60"
+              class="relative w-36 sm:w-44 h-7 rounded-full bg-white/10 overflow-hidden cursor-ew-resize flex items-center justify-between px-2.5 touch-none select-none"
+              title="Drag left for Zoom Out (20%) • Drag right for Zoom In (300%)">
+              <div id="cameraZoomTrackFill"
+                class="absolute inset-y-0 left-0 bg-emerald-500/35 border-r-2 border-emerald-400 pointer-events-none"
+                style="width: 14.3%"></div>
+              <span class="relative z-10 text-[10px] font-bold text-slate-300 pointer-events-none">◀ Out</span>
+              <span id="cameraZoomDragLabel" class="relative z-10 text-[11px] font-extrabold text-white pointer-events-none">60%</span>
+              <span class="relative z-10 text-[10px] font-bold text-slate-300 pointer-events-none">In ▶</span>
+            </div>
+            <button id="cameraZoomInBtn" type="button" onclick="onCameraZoomStepClick(0.1)"
+              class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-white text-sm font-bold flex items-center justify-center transition"
+              title="Zoom In (+10%)" aria-label="Zoom In">+</button>
+          </div>
+        </div>
 
-        <button id="cameraCaptureBtn" type="button" onclick="captureCameraPhoto()"
-          class="camera-shutter-btn group relative flex items-center justify-center w-16 h-16 rounded-full border-4 border-white bg-emerald-500/25 hover:bg-emerald-500/40 active:scale-95 shadow-lg shadow-emerald-500/30 transition"
-          title="Capture Photo" aria-label="Capture Photo">
-          <span class="w-12 h-12 rounded-full bg-white group-hover:bg-emerald-400 transition"></span>
-        </button>
+        <!-- Bottom Shutter Dock -->
+        <div
+          class="px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3 shrink-0">
+          <label for="galleryImportInput" role="button" tabindex="0" onclick="closeCameraModalForGallery()"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();closeCameraModalForGallery();triggerGalleryImport();}"
+            class="cursor-pointer p-3 sm:px-3 sm:py-2.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs font-semibold flex items-center justify-center gap-1.5 backdrop-blur-sm transition"
+            title="Open Mobile Gallery or Photos" aria-label="Gallery">
+            <svg class="w-5 h-5 sm:w-4 sm:h-4 text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+              <circle cx="9" cy="9" r="2" />
+              <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+            </svg>
+            <span class="hidden sm:inline">Gallery</span>
+          </label>
 
-        <div class="w-[46px] sm:w-[74px] shrink-0" aria-hidden="true"></div>
+          <button id="cameraCaptureBtn" type="button" onclick="captureCameraPhoto()"
+            class="camera-shutter-btn group relative flex items-center justify-center w-16 h-16 rounded-full border-4 border-white bg-emerald-500/25 hover:bg-emerald-500/40 active:scale-95 shadow-lg shadow-emerald-500/30 transition"
+            title="Capture Photo" aria-label="Capture Photo">
+            <span class="w-12 h-12 rounded-full bg-white group-hover:bg-emerald-400 transition"></span>
+          </button>
+
+          <div class="w-[46px] sm:w-[74px] shrink-0" aria-hidden="true"></div>
+        </div>
       </div>
     </div>
   </div>

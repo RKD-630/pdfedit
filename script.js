@@ -412,10 +412,10 @@
       });
     }
 
-    const MIN_CAMERA_ZOOM = 0.5;
-    const MAX_CAMERA_ZOOM = 2.0;
+    const MIN_CAMERA_ZOOM = 0.2;
+    const MAX_CAMERA_ZOOM = 3.0;
     const DEFAULT_CAMERA_ZOOM = 0.6;
-    const CAMERA_ZOOM_STEPS = [0.6, 0.8, 1.0, 1.2, 1.5];
+    const CAMERA_ZOOM_STEPS = [0.6, 1.0, 1.5, 2.0, 3.0, 0.2, 0.4];
     let cameraZoomHwBusy = false;
     let cameraZoomHwPending = null;
     let cameraZoomSuppressClick = false;
@@ -471,6 +471,12 @@
         const rect = shell && shell.getBoundingClientRect();
         if (vw && vh && rect && rect.width && rect.height) {
           const coverScale = Math.max(rect.width / vw, rect.height / vh);
+          // Keep full mobile portrait width covered even when zoomed out (< 100%)
+          const isPortraitStream = vw <= vh;
+          const minScale = isPortraitStream ? (rect.width / vw) : coverScale;
+          const previewScaleRatio = dz < 1
+            ? Math.max(minScale / coverScale, dz)
+            : dz;
           video.style.width = `${(vw * coverScale).toFixed(2)}px`;
           video.style.height = `${(vh * coverScale).toFixed(2)}px`;
           video.style.maxWidth = 'none';
@@ -481,7 +487,7 @@
           video.style.bottom = 'auto';
           video.style.objectFit = 'fill';
           video.style.transformOrigin = 'center center';
-          video.style.transform = `translate(-50%, -50%) scale(${dz})`;
+          video.style.transform = `translate(-50%, -50%) scale(${previewScaleRatio.toFixed(4)})`;
         } else {
           video.style.width = '';
           video.style.height = '';
@@ -588,8 +594,8 @@
         if (!moved && Math.abs(dx) <= 4) return;
         moved = true;
         if (e.cancelable) e.preventDefault();
-        // Drag left = Zoom Out (-), Drag right = Zoom In (+)
-        const nextZoom = clampCameraZoom(startZoom + dx / 120);
+        // Drag left = Zoom Out (min 20%), Drag right = Zoom In (max 300%)
+        const nextZoom = clampCameraZoom(startZoom + dx / 90);
         setCameraZoom(nextZoom);
         if (dragLabel) {
           const pct = Math.round(nextZoom * 100);
@@ -2666,7 +2672,7 @@
 
     async function openCropModeForCapture(dataUrl) {
       if (eraserState.active) exitEraserMode(false);
-      await initCropSession(dataUrl, true, 'crystal', true);
+      await initCropSession(dataUrl, true, 'crystal', false);
     }
 
     async function openCropMode() {

@@ -242,6 +242,8 @@
     }
     @media (max-width: 767px) {
       #cameraShell {
+        width: 100vw;
+        max-width: none;
         height: 100vh;
         height: 100dvh;
       }
