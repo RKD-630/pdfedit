@@ -56,6 +56,7 @@
       cameraFacing: 'environment',
       cameraTorchOn: false,
       cameraGridVisible: true,
+      cameraRatio: '16:9',
       cameraZoom: 0.6,
       cameraDigitalZoom: 0.6,
       pageNumbers: {
@@ -416,9 +417,55 @@
     const MAX_CAMERA_ZOOM = 3.0;
     const DEFAULT_CAMERA_ZOOM = 0.6;
     const CAMERA_ZOOM_STEPS = [0.6, 1.0, 1.5, 2.0, 3.0, 0.2, 0.4];
+    const CAMERA_RATIO_OPTIONS = [
+      { key: '16:9', label: '16:9 Scanner', cssAspect: '9 / 16', ratio: 9 / 16 },
+      { key: '18:9', label: '18:9 Scanner', cssAspect: '9 / 18', ratio: 9 / 18 },
+      { key: '20:9', label: '20:9 Scanner', cssAspect: '9 / 20', ratio: 9 / 20 },
+      { key: '21:9', label: '21:9 Scanner', cssAspect: '9 / 21', ratio: 9 / 21 }
+    ];
     let cameraZoomHwBusy = false;
     let cameraZoomHwPending = null;
     let cameraZoomSuppressClick = false;
+
+    function getActiveCameraRatioOption() {
+      return CAMERA_RATIO_OPTIONS.find(o => o.key === state.cameraRatio) || CAMERA_RATIO_OPTIONS[0];
+    }
+
+    function syncCameraRatioUI() {
+      const opt = getActiveCameraRatioOption();
+      const labelEl = document.getElementById('cameraRatioLabel');
+      if (labelEl) labelEl.textContent = opt.label;
+
+      const shell = document.getElementById('cameraShell');
+      const stage = document.getElementById('cameraScannerStage');
+      const box = document.getElementById('cameraScannerBox');
+
+      if (shell) {
+        if (window.innerWidth >= 768) {
+          shell.style.aspectRatio = opt.cssAspect;
+        } else {
+          shell.style.aspectRatio = '';
+        }
+      }
+
+      if (stage && box) {
+        const sRect = stage.getBoundingClientRect();
+        if (sRect.width > 0 && sRect.height > 0) {
+          const boxW = Math.min(sRect.width, sRect.height * opt.ratio);
+          const boxH = Math.min(sRect.height, boxW / opt.ratio);
+          box.style.width = `${Math.round(boxW)}px`;
+          box.style.height = `${Math.round(boxH)}px`;
+        }
+      }
+      syncCameraZoomUI();
+    }
+
+    function cycleCameraRatio() {
+      const idx = CAMERA_RATIO_OPTIONS.findIndex(o => o.key === state.cameraRatio);
+      const next = CAMERA_RATIO_OPTIONS[(idx + 1) % CAMERA_RATIO_OPTIONS.length];
+      state.cameraRatio = next.key;
+      syncCameraRatioUI();
+    }
 
     function clampCameraZoom(val) {
       const n = Number(val);
@@ -458,8 +505,9 @@
       if (dragLabel) dragLabel.textContent = `${pct}%`;
       if (dragSlider) dragSlider.setAttribute('aria-valuenow', String(pct));
       if (trackFill) {
-        const ratioPct = Math.max(0, Math.min(100, ((zoom - MIN_CAMERA_ZOOM) / (MAX_CAMERA_ZOOM - MIN_CAMERA_ZOOM)) * 100));
-        trackFill.style.width = `${ratioPct.toFixed(1)}%`;
+        const normPct = Math.max(0, Math.min(100, ((zoom - MIN_CAMERA_ZOOM) / (MAX_CAMERA_ZOOM - MIN_CAMERA_ZOOM)) * 100));
+        trackFill.style.left = `${(50 - normPct / 2).toFixed(2)}%`;
+        trackFill.style.width = `${normPct.toFixed(1)}%`;
       }
 
       const video = document.getElementById('cameraVideo');
@@ -572,61 +620,196 @@
       const ctrl = document.getElementById('cameraZoomControl');
       const dragBtn = document.getElementById('cameraZoomDragBtn');
       const dragLabel = document.getElementById('cameraZoomDragLabel');
-      if (!ctrl) return;
+      const shell = document.getElementById('cameraShell');
+      const hintEl = document.getElementById('cameraScanHint');
 
-      let dragging = false;
-      let moved = false;
-      let startX = 0;
-      let startZoom = DEFAULT_CAMERA_ZOOM;
-      let activePtrId = null;
-
-      ctrl.addEventListener('pointerdown', e => {
-        dragging = true;
-        moved = false;
-        startX = e.clientX;
-        startZoom = state.cameraZoom ?? DEFAULT_CAMERA_ZOOM;
-        activePtrId = e.pointerId;
-      });
-
-      window.addEventListener('pointermove', e => {
-        if (!dragging || e.pointerId !== activePtrId) return;
-        const dx = e.clientX - startX;
-        if (!moved && Math.abs(dx) <= 4) return;
-        moved = true;
-        if (e.cancelable) e.preventDefault();
-        // Drag left = Zoom Out (min 20%), Drag right = Zoom In (max 300%)
-        const nextZoom = clampCameraZoom(startZoom + dx / 90);
-        setCameraZoom(nextZoom);
-        if (dragLabel) {
-          const pct = Math.round(nextZoom * 100);
-          dragLabel.textContent = dx < 0 ? `Out ${pct}%` : `In ${pct}%`;
-        }
-      });
-
-      const endDrag = e => {
-        if (!dragging || (activePtrId !== null && e.pointerId !== activePtrId)) return;
-        dragging = false;
-        activePtrId = null;
-        if (moved) {
-          cameraZoomSuppressClick = true;
-          setTimeout(() => { cameraZoomSuppressClick = false; }, 60);
-          syncCameraZoomUI();
-        }
+      const updateZoomFeedback = (nextZoom, outwardDelta) => {
+        const pct = Math.round(nextZoom * 100);
+        const dirText = outwardDelta < 0 ? `Zoom Out • ${pct}%` : `Zoom In • ${pct}%`;
+        if (dragLabel) dragLabel.textContent = outwardDelta < 0 ? `Out ${pct}%` : `In ${pct}%`;
+        if (hintEl) hintEl.textContent = dirText;
+      };
+      const resetZoomFeedback = () => {
+        syncCameraZoomUI();
+        if (hintEl && !isCapturingCamera) hintEl.textContent = 'Place document inside scanner light';
       };
 
-      window.addEventListener('pointerup', endDrag);
-      window.addEventListener('pointercancel', endDrag);
+      // 1. On-screen Zoom Control: symmetric inward toward center = Zoom Out, outward = Zoom In + 2-finger pinch
+      if (ctrl) {
+        const ctrlPointers = new Map();
+        let dragging = false;
+        let moved = false;
+        let isPinching = false;
+        let startX = 0;
+        let startSide = 'right';
+        let startZoom = DEFAULT_CAMERA_ZOOM;
+        let startPinchDist = 0;
+        let activePtrId = null;
 
-      if (dragBtn) {
-        dragBtn.addEventListener('dblclick', e => {
-          e.preventDefault();
-          setCameraZoom(DEFAULT_CAMERA_ZOOM);
+        ctrl.addEventListener('pointerdown', e => {
+          ctrlPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (ctrlPointers.size >= 2) {
+            isPinching = true;
+            dragging = false;
+            moved = true;
+            const pts = Array.from(ctrlPointers.values());
+            startPinchDist = Math.max(10, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+            startZoom = state.cameraZoom ?? DEFAULT_CAMERA_ZOOM;
+            return;
+          }
+          dragging = true;
+          moved = false;
+          startX = e.clientX;
+          startZoom = state.cameraZoom ?? DEFAULT_CAMERA_ZOOM;
+          activePtrId = e.pointerId;
+          const refRect = (dragBtn || ctrl).getBoundingClientRect();
+          const centerX = refRect.left + refRect.width / 2;
+          startSide = e.clientX < centerX ? 'left' : 'right';
         });
+
+        window.addEventListener('pointermove', e => {
+          if (ctrlPointers.has(e.pointerId)) {
+            ctrlPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          }
+          if (isPinching && ctrlPointers.size >= 2) {
+            if (e.cancelable) e.preventDefault();
+            const pts = Array.from(ctrlPointers.values());
+            const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            const delta = dist - startPinchDist;
+            const nextZoom = clampCameraZoom(startZoom + delta / 90);
+            setCameraZoom(nextZoom);
+            updateZoomFeedback(nextZoom, delta);
+            return;
+          }
+          if (!dragging || e.pointerId !== activePtrId) return;
+          const dx = e.clientX - startX;
+          if (!moved && Math.abs(dx) <= 4) return;
+          moved = true;
+          if (e.cancelable) e.preventDefault();
+          // Both sides: drag inward toward center = Zoom Out (20%), drag outward = Zoom In (300%)
+          const outwardDelta = startSide === 'left' ? -dx : dx;
+          const nextZoom = clampCameraZoom(startZoom + outwardDelta / 75);
+          setCameraZoom(nextZoom);
+          updateZoomFeedback(nextZoom, outwardDelta);
+        });
+
+        const endCtrlPtr = e => {
+          ctrlPointers.delete(e.pointerId);
+          if (isPinching && ctrlPointers.size < 2) {
+            isPinching = false;
+            cameraZoomSuppressClick = true;
+            setTimeout(() => { cameraZoomSuppressClick = false; }, 60);
+            resetZoomFeedback();
+          }
+          if (!dragging || (activePtrId !== null && e.pointerId !== activePtrId)) return;
+          dragging = false;
+          activePtrId = null;
+          if (moved) {
+            cameraZoomSuppressClick = true;
+            setTimeout(() => { cameraZoomSuppressClick = false; }, 60);
+            resetZoomFeedback();
+          }
+        };
+
+        window.addEventListener('pointerup', endCtrlPtr);
+        window.addEventListener('pointercancel', endCtrlPtr);
+
+        if (dragBtn) {
+          dragBtn.addEventListener('dblclick', e => {
+            e.preventDefault();
+            setCameraZoom(DEFAULT_CAMERA_ZOOM);
+          });
+        }
+      }
+
+      // 2. Left & Right Edge Zoom Drag Handles on Camera Viewfinder
+      const bindEdgeZoom = (el, side) => {
+        if (!el) return;
+        let dragging = false;
+        let startX = 0;
+        let startZoom = DEFAULT_CAMERA_ZOOM;
+
+        el.addEventListener('pointerdown', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          dragging = true;
+          startX = e.clientX;
+          startZoom = state.cameraZoom ?? DEFAULT_CAMERA_ZOOM;
+          el.classList.add('edge-active');
+          try { el.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+
+        el.addEventListener('pointermove', e => {
+          if (!dragging) return;
+          if (e.cancelable) e.preventDefault();
+          e.stopPropagation();
+          const dx = e.clientX - startX;
+          const outwardDelta = side === 'left' ? -dx : dx;
+          const nextZoom = clampCameraZoom(startZoom + outwardDelta / 90);
+          setCameraZoom(nextZoom);
+          updateZoomFeedback(nextZoom, outwardDelta);
+        });
+
+        const endEdge = e => {
+          if (!dragging) return;
+          dragging = false;
+          el.classList.remove('edge-active');
+          try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+          resetZoomFeedback();
+        };
+
+        el.addEventListener('pointerup', endEdge);
+        el.addEventListener('pointercancel', endEdge);
+      };
+      bindEdgeZoom(document.getElementById('cameraZoomEdgeLeft'), 'left');
+      bindEdgeZoom(document.getElementById('cameraZoomEdgeRight'), 'right');
+
+      // 3. Two-finger pinch on live camera screen (pinch in = Zoom Out, spread out = Zoom In)
+      if (shell) {
+        const shellPointers = new Map();
+        let pinchActive = false;
+        let pinchStartDist = 0;
+        let pinchStartZoom = DEFAULT_CAMERA_ZOOM;
+
+        shell.addEventListener('pointerdown', e => {
+          if (e.target.closest('button, label, #cameraZoomControl, #cameraErrorBox, .pdf-zoom-edge')) return;
+          shellPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (shellPointers.size >= 2) {
+            pinchActive = true;
+            const pts = Array.from(shellPointers.values());
+            pinchStartDist = Math.max(10, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+            pinchStartZoom = state.cameraZoom ?? DEFAULT_CAMERA_ZOOM;
+          }
+        });
+
+        shell.addEventListener('pointermove', e => {
+          if (!shellPointers.has(e.pointerId)) return;
+          shellPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (pinchActive && shellPointers.size >= 2) {
+            if (e.cancelable) e.preventDefault();
+            const pts = Array.from(shellPointers.values());
+            const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            const delta = dist - pinchStartDist;
+            const nextZoom = clampCameraZoom(pinchStartZoom + delta / 90);
+            setCameraZoom(nextZoom);
+            updateZoomFeedback(nextZoom, delta);
+          }
+        });
+
+        const endShellPinch = e => {
+          shellPointers.delete(e.pointerId);
+          if (pinchActive && shellPointers.size < 2) {
+            pinchActive = false;
+            resetZoomFeedback();
+          }
+        };
+        shell.addEventListener('pointerup', endShellPinch);
+        shell.addEventListener('pointercancel', endShellPinch);
       }
 
       window.addEventListener('resize', () => {
         const modal = document.getElementById('cameraModal');
-        if (modal && !modal.classList.contains('hidden')) syncCameraZoomUI();
+        if (modal && !modal.classList.contains('hidden')) syncCameraRatioUI();
       });
     }
 
@@ -638,7 +821,7 @@
       const modal = document.getElementById('cameraModal');
       modal.classList.remove('hidden');
       syncCameraGridUI();
-      syncCameraZoomUI();
+      syncCameraRatioUI();
       try {
         await startCameraStream();
       } catch (err) {
@@ -901,8 +1084,11 @@
       if (flash) flash.classList.remove('hidden');
       if (hint) hint.textContent = 'Scanning document...';
 
-      const rect = (shell || video).getBoundingClientRect();
-      const viewRatio = (rect.width && rect.height) ? (rect.width / rect.height) : 0.5;
+      const box = document.getElementById('cameraScannerBox');
+      const ratioOpt = getActiveCameraRatioOption();
+      const boxRect = box && box.getBoundingClientRect();
+      const rect = (boxRect && boxRect.width > 20 && boxRect.height > 20) ? boxRect : (shell || video).getBoundingClientRect();
+      const viewRatio = (rect.width && rect.height) ? (rect.width / rect.height) : ratioOpt.ratio;
 
       try {
         const ready = await waitForVideoReady(video, myReqId, 600);
