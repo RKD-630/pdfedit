@@ -758,7 +758,7 @@
           <path d="M6 2v14a2 2 0 0 0 2 2h14" />
           <path d="M18 22V8a2 2 0 0 0-2-2H2" />
         </svg>
-        <span>Crop</span>
+        <span id="applyCropBtnLabel">Crop</span>
       </button>
     </footer>
   </div>
@@ -891,10 +891,10 @@
     </div>
   </div>
 
-  <!-- 16:9 (PORTRAIT 9:16) MOBILE DOCUMENT SCANNER CAMERA MODAL -->
+  <!-- A4 / PORTRAIT MOBILE DOCUMENT SCANNER CAMERA MODAL -->
   <div id="cameraModal" class="hidden fixed inset-0 z-[60] bg-black/95 flex items-center justify-center p-0 md:p-4">
     <div id="cameraShell"
-      class="relative w-full max-w-none h-[100dvh] md:h-[min(92dvh,860px)] md:w-auto md:aspect-[9/16] md:max-w-[95vw] bg-black text-white md:rounded-3xl md:border md:border-slate-700/80 overflow-hidden shadow-2xl flex flex-col">
+      class="relative w-full max-w-none h-[100dvh] md:h-[min(92dvh,860px)] md:w-auto md:aspect-[210/297] md:max-w-[95vw] bg-black text-white md:rounded-3xl md:border md:border-slate-700/80 overflow-hidden shadow-2xl flex flex-col">
       <!-- Live Full-Screen Mobile Portrait Camera Stream -->
       <video id="cameraVideo" autoplay="" playsinline="" muted=""
         class="absolute inset-0 w-full h-full object-cover"></video>
@@ -981,7 +981,7 @@
       </div>
 
       <!-- Top Translucent Controls -->
-      <div
+      <div id="cameraTopBar"
         class="relative z-20 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 bg-gradient-to-b from-black/80 via-black/40 to-transparent flex items-center justify-between gap-1.5 shrink-0">
         <button type="button" onclick="closeCameraModal()"
           class="px-2 sm:px-2.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 backdrop-blur-sm transition"
@@ -994,9 +994,9 @@
         </button>
         <button id="cameraRatioBtn" type="button" onclick="cycleCameraRatio()"
           class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/55 hover:bg-black/75 border border-emerald-400/45 active:scale-95 whitespace-nowrap shrink-0 backdrop-blur-sm transition"
-          title="Click to switch ratio: 9:16 / 9:18 / 9:20 / 9:21">
+          title="Click to switch ratio: A4 / 9:16 / 9:18 / 9:20 / 9:21">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
-          <span id="cameraRatioLabel" class="font-bold text-xs text-white tracking-wide">9:16 Scanner</span>
+          <span id="cameraRatioLabel" class="font-bold text-xs text-white tracking-wide">A4 Scanner</span>
           <svg class="w-3 h-3 text-emerald-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <path d="m6 9 6 6 6-6" />
           </svg>
@@ -1037,12 +1037,12 @@
       </div>
 
       <!-- Bottom Translucent Scanner Hint, Drag Zoom Bar & Shutter Dock -->
-      <div
+      <div id="cameraBottomDock"
         class="mt-auto relative z-20 flex flex-col shrink-0 bg-gradient-to-t from-black/85 via-black/55 to-transparent">
         <div class="flex justify-center px-3 pt-2 pb-1 pointer-events-none">
           <div id="cameraScanHint"
             class="px-3 py-1 rounded-full bg-black/65 border border-white/15 text-[11px] font-medium text-slate-100 whitespace-nowrap backdrop-blur-sm">
-            Place document inside scanner light
+            Place A4 page • 2× tap max focus
           </div>
         </div>
 

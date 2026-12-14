@@ -235,6 +235,27 @@
         0 0 38px 12px rgba(56, 189, 248, 0.70);
     }
 
+    @keyframes cameraMaxFocusLock {
+      0% {
+        transform: scale(1.38);
+        opacity: 0.7;
+      }
+      60% {
+        transform: scale(0.92);
+        opacity: 1;
+      }
+      100% {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+
+    #cameraFocusReticle.is-max-focus {
+      border-color: #34d399;
+      box-shadow: 0 0 24px rgba(52, 211, 153, 0.9), inset 0 0 12px rgba(52, 211, 153, 0.35);
+      animation: cameraMaxFocusLock 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
     /* Mobile full-viewport fallback for browsers without dvh unit */
     #cropView {
       height: 100vh;
