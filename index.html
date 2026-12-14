@@ -894,28 +894,33 @@
 
       <!-- Top Translucent Controls -->
       <div
-        class="relative z-20 px-3.5 py-3 bg-gradient-to-b from-black/85 via-black/45 to-transparent flex items-center justify-between gap-2 shrink-0">
+        class="relative z-20 px-3 py-3 bg-gradient-to-b from-black/85 via-black/45 to-transparent flex items-center justify-between gap-1.5 shrink-0">
         <button type="button" onclick="closeCameraModal()"
-          class="px-2.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs font-semibold flex items-center gap-1.5 backdrop-blur-sm transition"
+          class="px-2 sm:px-2.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 backdrop-blur-sm transition"
           title="Close Camera">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 6 6 18" />
             <path d="m6 6 12 12" />
           </svg>
           <span>Close</span>
         </button>
-        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/50 border border-emerald-400/30 backdrop-blur-sm">
+        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/50 border border-emerald-400/30 whitespace-nowrap shrink-0 backdrop-blur-sm">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <span class="font-bold text-xs text-white tracking-wide">9:18 Scanner</span>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button id="cameraTorchBtn" type="button" onclick="toggleCameraTorch()"
-            class="hidden px-2.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs font-semibold backdrop-blur-sm transition"
+            class="hidden px-2 sm:px-2.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs font-semibold whitespace-nowrap backdrop-blur-sm transition"
             title="Toggle Flash">
             Flash
           </button>
+          <button id="cameraZoomBtn" type="button" onclick="cycleCameraZoom()"
+            class="px-2 sm:px-2.5 py-1.5 rounded-xl bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 text-xs font-bold whitespace-nowrap backdrop-blur-sm transition"
+            title="Camera Capture Zoom (Default 120%)">
+            120%
+          </button>
           <button id="cameraGridBtn" type="button" onclick="toggleCameraGrid()"
-            class="px-2.5 py-1.5 rounded-xl bg-indigo-600/40 border border-indigo-400/60 text-indigo-200 text-xs font-semibold backdrop-blur-sm transition"
+            class="px-2 sm:px-2.5 py-1.5 rounded-xl bg-indigo-600/40 border border-indigo-400/60 text-indigo-200 text-xs font-semibold whitespace-nowrap backdrop-blur-sm transition"
             title="Toggle Document Framing Grid">
             Grid
           </button>
