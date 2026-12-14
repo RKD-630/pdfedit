@@ -56,8 +56,8 @@
       cameraFacing: 'environment',
       cameraTorchOn: false,
       cameraGridVisible: true,
-      cameraZoom: 0.8,
-      cameraDigitalZoom: 0.8,
+      cameraZoom: 0.6,
+      cameraDigitalZoom: 0.6,
       pageNumbers: {
         enabled: false,
         position: 'footer',
@@ -414,8 +414,8 @@
 
     const MIN_CAMERA_ZOOM = 0.5;
     const MAX_CAMERA_ZOOM = 2.0;
-    const DEFAULT_CAMERA_ZOOM = 0.8;
-    const CAMERA_ZOOM_STEPS = [0.8, 1.0, 1.2, 1.5];
+    const DEFAULT_CAMERA_ZOOM = 0.6;
+    const CAMERA_ZOOM_STEPS = [0.6, 0.8, 1.0, 1.2, 1.5];
     let cameraZoomHwBusy = false;
     let cameraZoomHwPending = null;
     let cameraZoomSuppressClick = false;
@@ -819,6 +819,16 @@
       document.getElementById('cameraModal').classList.add('hidden');
     }
 
+    function closeCameraModalForGallery() {
+      const req = ++cameraStreamReqId;
+      stopCameraStream();
+      setTimeout(() => {
+        if (req !== cameraStreamReqId) return;
+        const modal = document.getElementById('cameraModal');
+        if (modal) modal.classList.add('hidden');
+      }, 80);
+    }
+
     function drawCoveredCameraCrop(drawable, srcW, srcH, viewRatio, digitalZoom = 1) {
       if (!drawable || !srcW || !srcH) {
         throw new Error('Camera frame is not available.');
@@ -836,9 +846,10 @@
 
       const z = Math.max(MIN_CAMERA_ZOOM, Number(digitalZoom) || 1);
       const sw = Math.min(srcW, Math.max(1, Math.round(coverW / z)));
-      const sh = Math.min(srcH, Math.max(1, Math.round(coverH / z)));
+      // At <=100% zoom (including default 60%), always preserve full sensor vertical height
+      const sh = z <= 1.005 ? srcH : Math.min(srcH, Math.max(1, Math.round(coverH / z)));
       const sx = Math.max(0, Math.round((srcW - sw) / 2));
-      const sy = Math.max(0, Math.round((srcH - sh) / 2));
+      const sy = z <= 1.005 ? 0 : Math.max(0, Math.round((srcH - sh) / 2));
 
       const maxDim = 1920;
       const scale = Math.min(1, maxDim / Math.max(sw, sh, 1));
@@ -896,7 +907,7 @@
         }
 
         const digitalZoom = state.cameraDigitalZoom || 1;
-        // Grab covered 9:18 frame matching active camera zoom (default 80%)
+        // Grab full-height frame matching active camera zoom (default 60%)
         const dataUrl = drawCoveredCameraCrop(video, video.videoWidth, video.videoHeight, viewRatio, digitalZoom);
         try { video.pause(); } catch (_) {}
 
@@ -1047,8 +1058,20 @@
     // =========================================================================
     // 6. ROBUST FILE IMPORT (IMAGES, PDF.JS, WORD .DOCX / .TXT)
     // =========================================================================
+    function triggerGalleryImport() {
+      const el = document.getElementById('galleryImportInput');
+      if (el) {
+        el.value = '';
+        el.click();
+      }
+    }
+
     function triggerFileImport() {
-      document.getElementById('fileImportInput').click();
+      const el = document.getElementById('fileImportInput');
+      if (el) {
+        el.value = '';
+        el.click();
+      }
     }
 
     function hasPdfMagicBytes(buffer) {
@@ -1089,6 +1112,50 @@
       return lib;
     }
 
+    async function importImageFileToDataUrl(file) {
+      const objUrl = (typeof URL !== 'undefined' && URL.createObjectURL) ? URL.createObjectURL(file) : null;
+      try {
+        const src = objUrl || (await readFileAsDataURL(file));
+        const img = await loadImage(src);
+        const w = img.naturalWidth || 0;
+        const h = img.naturalHeight || 0;
+        const maxDim = 2200;
+        const mime = (file.type || '').toLowerCase();
+        if (w > 0 && h > 0 && Math.max(w, h) <= maxDim && ['image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
+          return objUrl ? await readFileAsDataURL(file) : src;
+        }
+        if (w > 0 && h > 0) {
+          const scale = Math.min(1, maxDim / Math.max(w, h, 1));
+          const cw = Math.max(1, Math.round(w * scale));
+          const ch = Math.max(1, Math.round(h * scale));
+          const c = document.createElement('canvas');
+          try {
+            c.width = cw;
+            c.height = ch;
+            const ctx = c.getContext('2d');
+            if (ctx) {
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, cw, ch);
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(img, 0, 0, cw, ch);
+              const encoded = c.toDataURL('image/jpeg', 0.93);
+              if (isValidImageDataUrl(encoded)) return encoded;
+            }
+          } finally {
+            freeCanvas(c);
+          }
+        }
+        const fallbackUrl = await readFileAsDataURL(file);
+        await loadImage(fallbackUrl);
+        return fallbackUrl;
+      } finally {
+        if (objUrl) {
+          try { URL.revokeObjectURL(objUrl); } catch (_) {}
+        }
+      }
+    }
+
     async function handleFileImport(event) {
       const inputEl = event.target;
       const files = Array.from(inputEl.files || []);
@@ -1115,7 +1182,7 @@
           const mime = (file.type || '').toLowerCase();
 
           try {
-            const isImageExt = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'].includes(ext);
+            const isImageExt = ['jpg', 'jpeg', 'jfif', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'avif'].includes(ext);
             let isPdf = lowerName.endsWith('.pdf') || mime.includes('pdf');
             let preBuffer = null;
 
@@ -1134,8 +1201,7 @@
               }
             } else if (mime.startsWith('image/') || isImageExt) {
               updateProgressOverlay({ title: 'Importing Images...', subtitle: file.name, current: i + 1, total: files.length });
-              const dataUrl = await readFileAsDataURL(file);
-              await loadImage(dataUrl);
+              const dataUrl = await importImageFileToDataUrl(file);
               const thumbSrc = await generateThumbnail(dataUrl);
               state.pages.push({
                 id: 'pg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
