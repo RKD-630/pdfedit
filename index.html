@@ -914,7 +914,7 @@
 
           <!-- Optional 3x3 Alignment Grid -->
           <div id="cameraGridOverlay"
-            class="absolute inset-0 rounded-2xl border border-white/20 grid grid-cols-3 grid-rows-3">
+            class="hidden absolute inset-0 rounded-2xl border border-white/20 grid grid-cols-3 grid-rows-3">
             <div class="border-r border-b border-white/10"></div>
             <div class="border-r border-b border-white/10"></div>
             <div class="border-b border-white/10"></div>
@@ -1009,11 +1009,11 @@
           </button>
           <button id="cameraZoomBtn" type="button" onclick="cycleCameraZoom()"
             class="px-2 sm:px-2.5 py-1.5 rounded-xl bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 text-xs font-bold whitespace-nowrap backdrop-blur-sm transition"
-            title="Camera Capture Zoom (Default 60%)">
-            60%
+            title="Camera View Zoom (Default 90% / -10%)">
+            90%
           </button>
           <button id="cameraGridBtn" type="button" onclick="toggleCameraGrid()"
-            class="px-2 sm:px-2.5 py-1.5 rounded-xl bg-indigo-600/40 border border-indigo-400/60 text-indigo-200 text-xs font-semibold whitespace-nowrap backdrop-blur-sm transition"
+            class="px-2 sm:px-2.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-slate-300 text-xs font-semibold whitespace-nowrap backdrop-blur-sm transition"
             title="Toggle Document Framing Grid">
             Grid
           </button>
@@ -1042,7 +1042,7 @@
         <div class="flex justify-center px-3 pt-2 pb-1 pointer-events-none">
           <div id="cameraScanHint"
             class="px-3 py-1 rounded-full bg-black/65 border border-white/15 text-[11px] font-medium text-slate-100 whitespace-nowrap backdrop-blur-sm">
-            Place A4 page • 2× tap max focus
+            Ready to scan A4 • 2× tap max focus
           </div>
         </div>
 
@@ -1054,16 +1054,16 @@
               class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-white text-sm font-bold flex items-center justify-center transition"
               title="Zoom Out (-10%)" aria-label="Zoom Out">−</button>
             <div id="cameraZoomDragBtn" role="slider" aria-label="Drag inward toward center for Zoom Out, outward from center for Zoom In"
-              aria-valuemin="5" aria-valuemax="300" aria-valuenow="60"
+              aria-valuemin="5" aria-valuemax="300" aria-valuenow="90"
               class="relative w-40 sm:w-48 h-7 rounded-full bg-white/10 overflow-hidden cursor-ew-resize flex items-center justify-between px-2.5 touch-none select-none"
               title="Drag inward toward center = Zoom Out (5%) • Drag outward away from center = Zoom In (300%)">
               <div id="cameraZoomTrackFill"
                 class="absolute inset-y-0 bg-emerald-500/35 border-x-2 border-emerald-400 pointer-events-none"
-                style="left: 40.68%; width: 18.6%"></div>
+                style="left: 35.59%; width: 28.8%"></div>
               <div class="absolute inset-y-1 left-1/2 -translate-x-1/2 w-px bg-white/30 pointer-events-none"></div>
               <span class="relative z-10 text-[10px] font-bold text-slate-300 pointer-events-none">◀</span>
               <span id="cameraZoomDragLabel"
-                class="relative z-10 text-[11px] font-extrabold text-white pointer-events-none">60%</span>
+                class="relative z-10 text-[11px] font-extrabold text-white pointer-events-none">90%</span>
               <span class="relative z-10 text-[10px] font-bold text-slate-300 pointer-events-none">▶</span>
             </div>
             <button id="cameraZoomInBtn" type="button" onclick="onCameraZoomStepClick(0.1)"

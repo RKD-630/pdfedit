@@ -55,10 +55,10 @@
       cameraStream: null,
       cameraFacing: 'environment',
       cameraTorchOn: false,
-      cameraGridVisible: true,
+      cameraGridVisible: false,
       cameraRatio: 'a4',
-      cameraZoom: 0.6,
-      cameraDigitalZoom: 0.6,
+      cameraZoom: 0.9,
+      cameraDigitalZoom: 0.9,
       cameraFocusMode: 'auto',
       cameraFocusLevel: 0.5,
       cameraFocusHwSupported: false,
@@ -419,8 +419,8 @@
 
     const MIN_CAMERA_ZOOM = 0.05;
     const MAX_CAMERA_ZOOM = 3.0;
-    const DEFAULT_CAMERA_ZOOM = 0.6;
-    const CAMERA_ZOOM_STEPS = [0.6, 1.0, 1.5, 2.0, 3.0, 0.05, 0.25];
+    const DEFAULT_CAMERA_ZOOM = 0.9;
+    const CAMERA_ZOOM_STEPS = [0.9, 1.0, 1.5, 2.0, 3.0, 0.05, 0.25, 0.6];
     const CAMERA_RATIO_OPTIONS = [
       { key: 'a4', label: 'A4 Scanner', cssAspect: '210 / 297', ratio: 210 / 297 },
       { key: '9:16', label: '9:16 Scanner', cssAspect: '9 / 16', ratio: 9 / 16 },
@@ -439,8 +439,8 @@
 
     function getCameraIdleHint() {
       return state.cameraRatio === 'a4'
-        ? 'Place A4 page • 2× tap max focus'
-        : 'Place document inside scanner light';
+        ? 'Ready to scan A4 • 2× tap max focus'
+        : 'Ready to scan document';
     }
 
     function resetCameraScanHint() {
@@ -779,7 +779,7 @@
             stage.style.top = `${Math.round(topInset)}px`;
             stage.style.bottom = `${Math.round(botInset)}px`;
           }
-          box.style.boxShadow = '0 0 0 9999px rgba(0, 0, 0, 0.36)';
+          box.style.boxShadow = '';
         } else {
           stage.style.top = '';
           stage.style.bottom = '';
@@ -1285,11 +1285,14 @@
         reticle.classList.add('hidden');
         reticle.classList.remove('is-max-focus');
       }
+      const captureBtn = document.getElementById('cameraCaptureBtn');
+      if (captureBtn) captureBtn.disabled = false;
       const modal = document.getElementById('cameraModal');
       modal.classList.remove('hidden');
       syncCameraGridUI();
       syncCameraRatioUI();
       syncCameraFocusUI();
+      requestAnimationFrame(() => syncCameraRatioUI());
       try {
         await startCameraStream();
       } catch (err) {
@@ -1443,6 +1446,8 @@
       }
       syncCameraFocusUI();
       await applyCameraZoom(state.cameraZoom || DEFAULT_CAMERA_ZOOM);
+      syncCameraRatioUI();
+      resetCameraScanHint();
     }
 
     function stopCameraStream() {
