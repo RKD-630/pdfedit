@@ -833,8 +833,8 @@
       if (btn) {
         btn.textContent = `${pct}%`;
         btn.className = pct !== 100
-          ? 'px-2 sm:px-2.5 py-1.5 rounded-xl bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 text-xs font-bold whitespace-nowrap backdrop-blur-sm transition'
-          : 'px-2 sm:px-2.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-slate-200 text-xs font-semibold whitespace-nowrap backdrop-blur-sm transition';
+          ? 'px-3 py-1.5 rounded-xl bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 text-xs font-bold whitespace-nowrap shrink-0 backdrop-blur-sm transition'
+          : 'px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-slate-200 text-xs font-semibold whitespace-nowrap shrink-0 backdrop-blur-sm transition';
       }
 
       const dragLabel = document.getElementById('cameraZoomDragLabel');
@@ -1169,7 +1169,7 @@
         let lastMaxFocusAt = 0;
 
         shell.addEventListener('pointerdown', e => {
-          if (e.target.closest('button, label, #cameraZoomControl, #cameraFocusControl, #cameraErrorBox, .pdf-zoom-edge')) return;
+          if (e.target.closest('button, label, #cameraTopBar, #cameraZoomControl, #cameraFocusControl, #cameraErrorBox, .pdf-zoom-edge')) return;
           shellPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
           if (shellPointers.size >= 2) {
             pinchActive = true;
@@ -1252,7 +1252,7 @@
         shell.addEventListener('pointerup', endShellPtr);
         shell.addEventListener('pointercancel', endShellPtr);
         shell.addEventListener('dblclick', e => {
-          if (e.target.closest('button, label, #cameraZoomControl, #cameraFocusControl, #cameraErrorBox, .pdf-zoom-edge')) return;
+          if (e.target.closest('button, label, #cameraTopBar, #cameraZoomControl, #cameraFocusControl, #cameraErrorBox, .pdf-zoom-edge')) return;
           e.preventDefault();
           const now = performance.now();
           if (now - lastMaxFocusAt > 350) {
@@ -1263,10 +1263,82 @@
         });
       }
 
+      initCameraTopBarDrag();
+
       window.addEventListener('resize', () => {
         const modal = document.getElementById('cameraModal');
         if (modal && !modal.classList.contains('hidden')) syncCameraRatioUI();
       });
+    }
+
+    function initCameraTopBarDrag() {
+      const bar = document.getElementById('cameraTopBar');
+      if (!bar || bar.dataset.dragInit === '1') return;
+      bar.dataset.dragInit = '1';
+
+      let dragging = false;
+      let moved = false;
+      let suppressClick = false;
+      let startX = 0;
+      let startScrollLeft = 0;
+      let activePtrId = null;
+
+      bar.addEventListener('pointerdown', e => {
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+        e.stopPropagation();
+        if (e.pointerType === 'touch') return;
+        dragging = true;
+        moved = false;
+        startX = e.clientX;
+        startScrollLeft = bar.scrollLeft;
+        activePtrId = e.pointerId;
+      });
+
+      window.addEventListener('pointermove', e => {
+        if (!dragging || e.pointerId !== activePtrId) return;
+        const dx = e.clientX - startX;
+        if (!moved && Math.abs(dx) <= 6) return;
+        if (!moved) {
+          moved = true;
+          bar.classList.add('is-dragging');
+        }
+        if (e.cancelable) e.preventDefault();
+        const maxScroll = Math.max(0, bar.scrollWidth - bar.clientWidth);
+        if (maxScroll > 0) {
+          bar.scrollLeft = Math.max(0, Math.min(maxScroll, startScrollLeft - dx));
+        } else {
+          const clampedDx = Math.max(-28, Math.min(28, dx * 0.45));
+          bar.style.transform = `translateX(${clampedDx.toFixed(1)}px)`;
+        }
+      });
+
+      const endTopDrag = e => {
+        if (!dragging || (activePtrId !== null && e.pointerId !== activePtrId)) return;
+        dragging = false;
+        activePtrId = null;
+        bar.classList.remove('is-dragging');
+        if (bar.style.transform) {
+          bar.style.transition = 'transform 0.18s ease-out';
+          bar.style.transform = '';
+          setTimeout(() => { bar.style.transition = ''; }, 190);
+        }
+        if (moved) {
+          suppressClick = true;
+          setTimeout(() => { suppressClick = false; }, 80);
+        }
+        moved = false;
+      };
+
+      window.addEventListener('pointerup', endTopDrag);
+      window.addEventListener('pointercancel', endTopDrag);
+
+      bar.addEventListener('click', e => {
+        if (suppressClick) {
+          e.preventDefault();
+          e.stopPropagation();
+          suppressClick = false;
+        }
+      }, true);
     }
 
     async function openCameraModal() {
@@ -1289,6 +1361,8 @@
       if (captureBtn) captureBtn.disabled = false;
       const modal = document.getElementById('cameraModal');
       modal.classList.remove('hidden');
+      const topBar = document.getElementById('cameraTopBar');
+      if (topBar) topBar.scrollLeft = 0;
       syncCameraGridUI();
       syncCameraRatioUI();
       syncCameraFocusUI();
@@ -1307,8 +1381,8 @@
       if (overlay) overlay.classList.toggle('hidden', !state.cameraGridVisible);
       if (btn) {
         btn.className = state.cameraGridVisible
-          ? 'px-2 sm:px-2.5 py-1.5 rounded-xl bg-indigo-600/40 border border-indigo-400/60 text-indigo-200 text-xs font-semibold whitespace-nowrap backdrop-blur-sm transition'
-          : 'px-2 sm:px-2.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-slate-300 text-xs font-semibold whitespace-nowrap backdrop-blur-sm transition';
+          ? 'px-3 py-1.5 rounded-xl bg-indigo-600/40 border border-indigo-400/60 text-indigo-200 text-xs font-semibold whitespace-nowrap shrink-0 backdrop-blur-sm transition'
+          : 'px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-slate-300 text-xs font-semibold whitespace-nowrap shrink-0 backdrop-blur-sm transition';
       }
     }
 
@@ -1329,8 +1403,8 @@
         if (btn) {
           btn.textContent = next ? 'Flash On' : 'Flash';
           btn.className = next
-            ? 'px-2 sm:px-2.5 py-1.5 rounded-xl bg-amber-500/25 border border-amber-400/60 text-amber-300 text-xs font-semibold whitespace-nowrap backdrop-blur-sm transition'
-            : 'px-2 sm:px-2.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-slate-200 text-xs font-semibold whitespace-nowrap backdrop-blur-sm transition';
+            ? 'px-3 py-1.5 rounded-xl bg-amber-500/25 border border-amber-400/60 text-amber-300 text-xs font-semibold whitespace-nowrap shrink-0 backdrop-blur-sm transition'
+            : 'px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-slate-200 text-xs font-semibold whitespace-nowrap shrink-0 backdrop-blur-sm transition';
         }
       } catch (_) {
         showToast('Flash is unavailable on this camera');
@@ -1430,7 +1504,7 @@
           const caps = track.getCapabilities();
           if (caps && caps.torch && torchBtn) {
             torchBtn.textContent = 'Flash';
-            torchBtn.className = 'px-2 sm:px-2.5 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs font-semibold whitespace-nowrap backdrop-blur-sm transition';
+            torchBtn.className = 'px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs font-semibold whitespace-nowrap shrink-0 backdrop-blur-sm transition';
             torchBtn.classList.remove('hidden');
           }
           if (caps && Array.isArray(caps.focusMode)) {
@@ -1775,6 +1849,11 @@
     // =========================================================================
     // 6. ROBUST FILE IMPORT (IMAGES, PDF.JS, WORD .DOCX / .TXT)
     // =========================================================================
+    function prepareGalleryInputReset() {
+      const el = document.getElementById('galleryImportInput');
+      if (el) el.value = '';
+    }
+
     function triggerGalleryImport() {
       const el = document.getElementById('galleryImportInput');
       if (el) {
@@ -1789,6 +1868,19 @@
         el.value = '';
         el.click();
       }
+    }
+
+    function hasImageMagicBytes(buffer) {
+      if (!buffer || buffer.byteLength < 12) return false;
+      const b = new Uint8Array(buffer, 0, Math.min(16, buffer.byteLength));
+      if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return true; // JPEG
+      if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return true; // PNG
+      if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return true; // GIF
+      if (b[0] === 0x42 && b[1] === 0x4D) return true; // BMP
+      if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+          b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return true; // WEBP
+      if (b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) return true; // HEIC/HEIF/AVIF ftyp
+      return false;
     }
 
     function hasPdfMagicBytes(buffer) {
@@ -1830,18 +1922,42 @@
     }
 
     async function importImageFileToDataUrl(file) {
-      const objUrl = (typeof URL !== 'undefined' && URL.createObjectURL) ? URL.createObjectURL(file) : null;
+      const maxDim = 2200;
+      const mime = (file.type || '').toLowerCase();
+      let bitmap = null;
+      let objUrl = null;
+      let imgEl = null;
+
       try {
-        const src = objUrl || (await readFileAsDataURL(file));
-        const img = await loadImage(src);
-        const w = img.naturalWidth || 0;
-        const h = img.naturalHeight || 0;
-        const maxDim = 2200;
-        const mime = (file.type || '').toLowerCase();
-        if (w > 0 && h > 0 && Math.max(w, h) <= maxDim && ['image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
-          return objUrl ? await readFileAsDataURL(file) : src;
+        let drawable = null;
+        let w = 0;
+        let h = 0;
+
+        if (typeof createImageBitmap === 'function') {
+          try {
+            bitmap = await createImageBitmap(file);
+            drawable = bitmap;
+            w = bitmap.width || 0;
+            h = bitmap.height || 0;
+          } catch (_) {
+            bitmap = null;
+          }
         }
-        if (w > 0 && h > 0) {
+
+        if (!drawable) {
+          objUrl = (typeof URL !== 'undefined' && URL.createObjectURL) ? URL.createObjectURL(file) : null;
+          const src = objUrl || (await readFileAsDataURL(file));
+          imgEl = await loadImage(src);
+          drawable = imgEl;
+          w = imgEl.naturalWidth || 0;
+          h = imgEl.naturalHeight || 0;
+        }
+
+        if (w > 0 && h > 0 && Math.max(w, h) <= maxDim && ['image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
+          return await readFileAsDataURL(file);
+        }
+
+        if (w > 0 && h > 0 && drawable) {
           const scale = Math.min(1, maxDim / Math.max(w, h, 1));
           const cw = Math.max(1, Math.round(w * scale));
           const ch = Math.max(1, Math.round(h * scale));
@@ -1855,18 +1971,26 @@
               ctx.fillRect(0, 0, cw, ch);
               ctx.imageSmoothingEnabled = true;
               ctx.imageSmoothingQuality = 'high';
-              ctx.drawImage(img, 0, 0, cw, ch);
-              const encoded = c.toDataURL('image/jpeg', 0.93);
+              ctx.drawImage(drawable, 0, 0, cw, ch);
+              const encoded = c.toDataURL('image/jpeg', 0.92);
               if (isValidImageDataUrl(encoded)) return encoded;
             }
           } finally {
             freeCanvas(c);
           }
         }
+
         const fallbackUrl = await readFileAsDataURL(file);
-        await loadImage(fallbackUrl);
+        const probe = await loadImage(fallbackUrl);
+        try { probe.src = ''; } catch (_) {}
         return fallbackUrl;
       } finally {
+        if (bitmap) {
+          try { bitmap.close(); } catch (_) {}
+        }
+        if (imgEl) {
+          try { imgEl.src = ''; } catch (_) {}
+        }
         if (objUrl) {
           try { URL.revokeObjectURL(objUrl); } catch (_) {}
         }
@@ -1875,18 +1999,25 @@
 
     async function handleFileImport(event) {
       const inputEl = event.target;
+      const fromGallery = Boolean(inputEl && inputEl.id === 'galleryImportInput');
       const files = Array.from(inputEl.files || []);
       try {
-        await importFilesList(files);
-      } finally {
         inputEl.value = '';
-      }
+      } catch (_) {}
+      await importFilesList(files, { fromGallery });
     }
 
-    async function importFilesList(files) {
+    async function importFilesList(files, opts = {}) {
       if (!files || !files.length) return;
+      const fromGallery = Boolean(opts && opts.fromGallery);
 
-      openProgressOverlay('Importing Files...', `Processing ${files.length} file(s)...`, true);
+      openProgressOverlay(
+        fromGallery ? 'Importing Gallery Photos...' : 'Importing Files...',
+        fromGallery
+          ? `Preparing ${files.length} photo${files.length === 1 ? '' : 's'}...`
+          : `Processing ${files.length} file(s)...`,
+        true
+      );
       let addedCount = 0;
       let singlePdfSummary = null;
 
@@ -1895,18 +2026,20 @@
           if (state.operationCancelled) break;
           const file = files[i];
           const lowerName = (file.name || '').toLowerCase();
-          const ext = lowerName.split('.').pop() || '';
+          const ext = lowerName.includes('.') ? lowerName.split('.').pop() : '';
           const mime = (file.type || '').toLowerCase();
 
           try {
-            const isImageExt = ['jpg', 'jpeg', 'jfif', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'avif'].includes(ext);
-            let isPdf = lowerName.endsWith('.pdf') || mime.includes('pdf');
+            const isImageExt = ['jpg', 'jpeg', 'jfif', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'avif', 'tif', 'tiff'].includes(ext);
+            let isPdf = !fromGallery && (lowerName.endsWith('.pdf') || mime.includes('pdf'));
+            let isMagicImage = false;
             let preBuffer = null;
 
             if (!isPdf && !mime.startsWith('image/') && !isImageExt && ext !== 'docx' && ext !== 'txt') {
               try {
                 preBuffer = await readFileAsArrayBuffer(file);
-                if (hasPdfMagicBytes(preBuffer)) isPdf = true;
+                if (!fromGallery && hasPdfMagicBytes(preBuffer)) isPdf = true;
+                else if (hasImageMagicBytes(preBuffer)) isMagicImage = true;
               } catch (_) {}
             }
 
@@ -1916,20 +2049,28 @@
               if (files.length === 1 && pdfPages > 0) {
                 singlePdfSummary = `Imported ${pdfPages} page${pdfPages > 1 ? 's' : ''} from ${file.name}`;
               }
-            } else if (mime.startsWith('image/') || isImageExt) {
-              updateProgressOverlay({ title: 'Importing Images...', subtitle: file.name, current: i + 1, total: files.length });
+            } else if (mime.startsWith('image/') || isImageExt || isMagicImage || (fromGallery && ext !== 'docx' && ext !== 'txt')) {
+              const label = file.name || `Gallery_Photo_${i + 1}.jpg`;
+              updateProgressOverlay({
+                title: fromGallery ? 'Importing Gallery Photos...' : 'Importing Images...',
+                subtitle: `${label} (${i + 1} / ${files.length})`,
+                current: i + 1,
+                total: files.length
+              });
               const dataUrl = await importImageFileToDataUrl(file);
+              if (state.operationCancelled) break;
               const thumbSrc = await generateThumbnail(dataUrl);
+              if (state.operationCancelled) break;
               state.pages.push({
                 id: 'pg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-                title: file.name,
+                title: label,
                 type: 'image',
                 baseSrc: dataUrl,
                 thumbSrc,
                 adjustments: createDefaultAdjustments()
               });
               addedCount++;
-              if (i % 3 === 0) await yieldToMain();
+              await yieldToMain();
             } else if (ext === 'docx') {
               updateProgressOverlay({ title: 'Converting Word File...', subtitle: file.name, current: i + 1, total: files.length });
               addedCount += await importDocxFile(file);
@@ -1947,7 +2088,7 @@
             } else if (err && (err.name === 'InvalidPDFException' || err.name === 'FormatError')) {
               showToast(`"${file.name}" is corrupted or not a valid PDF.`);
             } else {
-              showToast(`Failed to import ${file.name}`);
+              showToast(`Failed to import ${file.name || 'image'}`);
             }
           }
         }
@@ -1962,7 +2103,11 @@
       } else if (singlePdfSummary) {
         showToast(singlePdfSummary);
       } else if (addedCount > 0) {
-        showToast(`Imported ${addedCount} page${addedCount > 1 ? 's' : ''}!`);
+        showToast(
+          fromGallery
+            ? `Imported ${addedCount} photo${addedCount > 1 ? 's' : ''} from Gallery!`
+            : `Imported ${addedCount} page${addedCount > 1 ? 's' : ''}!`
+        );
       }
     }
 

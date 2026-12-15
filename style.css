@@ -270,6 +270,20 @@
       }
     }
 
+    /* Camera top bar horizontal drag-scroll strip */
+    .camera-top-scroll {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-x;
+    }
+    .camera-top-scroll::-webkit-scrollbar {
+      display: none;
+    }
+    .camera-top-scroll.is-dragging {
+      cursor: grabbing;
+    }
+
     /* Filter template strip scrollbar */
     .filter-strip-scroll {
       scrollbar-width: thin;
