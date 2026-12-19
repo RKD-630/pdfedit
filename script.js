@@ -56,7 +56,7 @@
       cameraFacing: 'environment',
       cameraTorchOn: false,
       cameraGridVisible: false,
-      cameraRatio: 'a4',
+      cameraRatio: 'full',
       cameraZoom: 0.9,
       cameraDigitalZoom: 0.9,
       cameraFocusMode: 'auto',
@@ -422,6 +422,7 @@
     const DEFAULT_CAMERA_ZOOM = 0.9;
     const CAMERA_ZOOM_STEPS = [0.9, 1.0, 1.5, 2.0, 3.0, 0.05, 0.25, 0.6];
     const CAMERA_RATIO_OPTIONS = [
+      { key: 'full', label: 'Full Screen', cssAspect: 'auto', ratio: null },
       { key: 'a4', label: 'A4 Scanner', cssAspect: '210 / 297', ratio: 210 / 297 },
       { key: '9:16', label: '9:16 Scanner', cssAspect: '9 / 16', ratio: 9 / 16 },
       { key: '9:18', label: '9:18 Scanner', cssAspect: '9 / 18', ratio: 9 / 18 },
@@ -438,6 +439,7 @@
     let cameraScanHintTimer = null;
 
     function getCameraIdleHint() {
+      if (state.cameraRatio === 'full') return 'Full Screen Scanner • 2× tap max focus';
       return state.cameraRatio === 'a4'
         ? 'Ready to scan A4 • 2× tap max focus'
         : 'Ready to scan document';
@@ -754,17 +756,36 @@
       const labelEl = document.getElementById('cameraRatioLabel');
       if (labelEl) labelEl.textContent = opt.label;
 
+      const modal = document.getElementById('cameraModal');
       const shell = document.getElementById('cameraShell');
       const stage = document.getElementById('cameraScannerStage');
       const box = document.getElementById('cameraScannerBox');
       const topBar = document.getElementById('cameraTopBar');
       const bottomDock = document.getElementById('cameraBottomDock');
+      const isFullScreenMode = opt.key === 'full';
+
+      if (modal) {
+        modal.style.padding = isFullScreenMode ? '0' : '';
+      }
 
       if (shell) {
-        if (window.innerWidth >= 768) {
-          shell.style.aspectRatio = opt.cssAspect;
-        } else {
+        if (isFullScreenMode) {
+          shell.style.width = '100%';
+          shell.style.height = '100%';
+          shell.style.maxWidth = 'none';
+          shell.style.maxHeight = 'none';
+          shell.style.borderRadius = '0';
+          shell.style.borderWidth = '0';
           shell.style.aspectRatio = '';
+        } else {
+          shell.style.width = '';
+          shell.style.height = '';
+          shell.style.maxWidth = '';
+          shell.style.maxHeight = '';
+          shell.style.borderRadius = '';
+          shell.style.borderWidth = '';
+          const isDesktopViewport = window.innerWidth >= 768 && window.innerHeight >= 620;
+          shell.style.aspectRatio = isDesktopViewport ? opt.cssAspect : '';
         }
       }
 
@@ -786,12 +807,17 @@
           box.style.boxShadow = '';
         }
 
-        const sRect = stage.getBoundingClientRect();
-        if (sRect.width > 0 && sRect.height > 0) {
-          const boxW = Math.min(sRect.width, sRect.height * opt.ratio);
-          const boxH = Math.min(sRect.height, boxW / opt.ratio);
-          box.style.width = `${Math.round(boxW)}px`;
-          box.style.height = `${Math.round(boxH)}px`;
+        if (isFullScreenMode || !opt.ratio) {
+          box.style.width = '100%';
+          box.style.height = '100%';
+        } else {
+          const sRect = stage.getBoundingClientRect();
+          if (sRect.width > 0 && sRect.height > 0) {
+            const boxW = Math.min(sRect.width, sRect.height * opt.ratio);
+            const boxH = Math.min(sRect.height, boxW / opt.ratio);
+            box.style.width = `${Math.round(boxW)}px`;
+            box.style.height = `${Math.round(boxH)}px`;
+          }
         }
       }
       resetCameraScanHint();
@@ -1265,9 +1291,31 @@
 
       initCameraTopBarDrag();
 
-      window.addEventListener('resize', () => {
+      const syncCameraIfOpen = () => {
         const modal = document.getElementById('cameraModal');
         if (modal && !modal.classList.contains('hidden')) syncCameraRatioUI();
+      };
+      const camVideo = document.getElementById('cameraVideo');
+      if (camVideo && !camVideo.dataset.metaInit) {
+        camVideo.dataset.metaInit = '1';
+        camVideo.addEventListener('loadedmetadata', syncCameraIfOpen);
+        camVideo.addEventListener('resize', syncCameraIfOpen);
+      }
+      window.addEventListener('resize', syncCameraIfOpen);
+      window.addEventListener('orientationchange', () => setTimeout(syncCameraIfOpen, 120));
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncCameraIfOpen);
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        const modal = document.getElementById('cameraModal');
+        if (!modal || modal.classList.contains('hidden') || isCapturingCamera) return;
+        const track = state.cameraStream && state.cameraStream.getVideoTracks()[0];
+        if (!track || track.readyState !== 'live') {
+          startCameraStream();
+        } else {
+          syncCameraIfOpen();
+        }
       });
     }
 
@@ -1435,11 +1483,12 @@
       const stdW = isPortrait ? 1080 : 1920;
       const stdH = isPortrait ? 1920 : 1080;
 
-      // Prefer Full HD rear camera ('environment') to avoid 4K/HAL memory spikes & crashes on mobile
+      // Mobile-compatible rear camera constraints cascade (auto-adapts to device sensor & WebViews)
       const attempts = [
         { video: { facingMode: { exact: 'environment' }, width: { ideal: stdW }, height: { ideal: stdH } }, audio: false },
+        { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
         { video: { facingMode: { exact: 'environment' } }, audio: false },
-        { video: { facingMode: { ideal: 'environment' }, width: { ideal: stdW }, height: { ideal: stdH } }, audio: false },
+        { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
         { video: { facingMode: { ideal: 'environment' } }, audio: false },
         { video: true, audio: false }
       ];
@@ -1490,6 +1539,11 @@
         });
       }
 
+      video.setAttribute('playsinline', '');
+      video.setAttribute('webkit-playsinline', '');
+      video.setAttribute('autoplay', '');
+      video.playsInline = true;
+      video.muted = true;
       video.srcObject = stream;
       try { await video.play(); } catch (_) {}
       await waitForVideoReady(video, reqId, 1500);
@@ -1515,6 +1569,12 @@
             if (state.cameraFocusMode === 'auto' && caps.focusMode.includes('continuous')) {
               track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
             }
+          }
+          if (caps && Array.isArray(caps.exposureMode) && caps.exposureMode.includes('continuous')) {
+            track.applyConstraints({ advanced: [{ exposureMode: 'continuous' }] }).catch(() => {});
+          }
+          if (caps && Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous')) {
+            track.applyConstraints({ advanced: [{ whiteBalanceMode: 'continuous' }] }).catch(() => {});
           }
         } catch (_) {}
       }
@@ -1636,7 +1696,11 @@
       const vh = video.videoHeight;
       if (!vw || !vh) throw new Error('Camera frame is not available.');
 
-      const vRect = video.getBoundingClientRect();
+      let vRect = video.getBoundingClientRect();
+      if (vRect && Math.abs((vRect.width / Math.max(1, vRect.height)) - (vw / vh)) >= 0.03) {
+        syncCameraZoomUI();
+        vRect = video.getBoundingClientRect();
+      }
       const bRect = box && box.getBoundingClientRect();
       if (
         vRect && bRect &&
@@ -1684,9 +1748,11 @@
 
       const box = document.getElementById('cameraScannerBox');
       const ratioOpt = getActiveCameraRatioOption();
-      const boxRect = box && box.getBoundingClientRect();
+      const targetEl = (state.cameraRatio === 'full' && shell) ? shell : (box || shell || video);
+      const boxRect = targetEl && targetEl.getBoundingClientRect();
       const rect = (boxRect && boxRect.width > 20 && boxRect.height > 20) ? boxRect : (shell || video).getBoundingClientRect();
-      const viewRatio = (rect.width && rect.height) ? (rect.width / rect.height) : ratioOpt.ratio;
+      const fallbackRatio = (shell && shell.clientHeight) ? (shell.clientWidth / shell.clientHeight) : (9 / 16);
+      const viewRatio = (rect.width && rect.height) ? (rect.width / rect.height) : (ratioOpt.ratio || fallbackRatio);
 
       try {
         const ready = await waitForVideoReady(video, myReqId, 600);
@@ -1698,11 +1764,11 @@
 
         const digitalZoom = state.cameraDigitalZoom || 1;
         const focusFilter = getCameraFocusCssFilter();
-        // Capture exact scanner area (A4 document frame or full portrait scanner) with zoom & focus clarity
-        const dataUrl = captureVisibleScannerRegion(video, box, viewRatio, digitalZoom, focusFilter);
+        // Capture full screen of camera (or selected scanner ratio bounds) with zoom & focus clarity
+        const dataUrl = captureVisibleScannerRegion(video, targetEl, viewRatio, digitalZoom, focusFilter);
         try { video.pause(); } catch (_) {}
 
-        await new Promise(r => setTimeout(r, 320));
+        await new Promise(r => setTimeout(r, 180));
         if (myReqId !== cameraStreamReqId || (modal && modal.classList.contains('hidden'))) return;
 
         // Free heavy live stream buffers before opening cropper canvases, keeping modal as fallback until cropView renders
@@ -1849,16 +1915,44 @@
     // =========================================================================
     // 6. ROBUST FILE IMPORT (IMAGES, PDF.JS, WORD .DOCX / .TXT)
     // =========================================================================
-    function prepareGalleryInputReset() {
-      const el = document.getElementById('galleryImportInput');
+    function resetInputValue(id) {
+      const el = document.getElementById(id);
       if (el) el.value = '';
+      return el;
+    }
+
+    function prepareGalleryInputReset() {
+      resetInputValue('galleryImportInput');
+    }
+
+    function prepareNativeCameraInputReset() {
+      resetInputValue('nativeCameraCaptureInput');
     }
 
     function triggerGalleryImport() {
-      const el = document.getElementById('galleryImportInput');
-      if (el) {
-        el.value = '';
-        el.click();
+      const el = resetInputValue('galleryImportInput');
+      if (el) el.click();
+    }
+
+    function triggerNativeCameraCapture() {
+      const el = resetInputValue('nativeCameraCaptureInput');
+      if (el) el.click();
+    }
+
+    async function handleNativeCameraCapture(event) {
+      const inputEl = event.target;
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      try {
+        if (inputEl) inputEl.value = '';
+      } catch (_) {}
+      if (!file) return;
+      try {
+        const dataUrl = await importImageFileToDataUrl(file);
+        closeCameraModal();
+        await openCropModeForCapture(dataUrl);
+      } catch (err) {
+        console.error('Native camera capture error:', err);
+        showToast('Unable to read captured camera photo');
       }
     }
 
@@ -3530,7 +3624,7 @@
 
     async function openCropModeForCapture(dataUrl) {
       if (eraserState.active) exitEraserMode(false);
-      await initCropSession(dataUrl, true, 'crystal', false);
+      await initCropSession(dataUrl, true, 'crystal', true);
     }
 
     async function openCropMode() {
@@ -4005,30 +4099,32 @@
           }
         }
 
-        // Secondary fallback for solid uniform border scans
+        // Secondary fallback only when outer corners clearly show a darker desk/background
         if (!detected) {
           const cornerAvg = (lum[0] + lum[sw - 1] + lum[(sh - 1) * sw] + lum[sh * sw - 1]) / 4;
-          let minX = sw, minY = sh, maxX = 0, maxY = 0;
-          for (let y = 1; y < sh - 1; y++) {
-            for (let x = 1; x < sw - 1; x++) {
-              if (Math.abs(lum[y * sw + x] - cornerAvg) > 22) {
-                if (x < minX) minX = x;
-                if (x > maxX) maxX = x;
-                if (y < minY) minY = y;
-                if (y > maxY) maxY = y;
+          if (cornerAvg < 165) {
+            let minX = sw, minY = sh, maxX = 0, maxY = 0;
+            for (let y = 1; y < sh - 1; y++) {
+              for (let x = 1; x < sw - 1; x++) {
+                if (Math.abs(lum[y * sw + x] - cornerAvg) > 22) {
+                  if (x < minX) minX = x;
+                  if (x > maxX) maxX = x;
+                  if (y < minY) minY = y;
+                  if (y > maxY) maxY = y;
+                }
               }
             }
-          }
-          const bw = (maxX - minX) / sw;
-          const bh = (maxY - minY) / sh;
-          if (bw > 0.35 && bh > 0.35 && bw < 0.97 && bh < 0.97) {
-            const cand = cornersFromRect(
-              Math.max(0.01, minX / sw),
-              Math.max(0.01, minY / sh),
-              Math.min(0.98, bw),
-              Math.min(0.98, bh)
-            );
-            if (isValidConvexQuad(cand)) detected = cand;
+            const bw = (maxX - minX) / sw;
+            const bh = (maxY - minY) / sh;
+            if (bw > 0.35 && bh > 0.35 && bw < 0.97 && bh < 0.97) {
+              const cand = cornersFromRect(
+                Math.max(0.01, minX / sw),
+                Math.max(0.01, minY / sh),
+                Math.min(0.98, bw),
+                Math.min(0.98, bh)
+              );
+              if (isValidConvexQuad(cand)) detected = cand;
+            }
           }
         }
       } catch (_) {}

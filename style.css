@@ -261,12 +261,17 @@
       height: 100vh;
       height: 100dvh;
     }
-    @media (max-width: 767px) {
+    @media (max-width: 767px), (max-height: 619px) {
+      #cameraModal {
+        padding: 0;
+      }
       #cameraShell {
         width: 100vw;
         max-width: none;
         height: 100vh;
         height: 100dvh;
+        border-radius: 0;
+        border-width: 0;
       }
     }
 
