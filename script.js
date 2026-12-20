@@ -197,6 +197,7 @@
     let toastTimer = null;
     function showToast(msg) {
       const toast = document.getElementById('toast');
+      const msgEl = document.getElementById('toastMsg');
       if (!state.notificationsEnabled) {
         clearTimeout(toastTimer);
         if (toast) {
@@ -205,7 +206,8 @@
         }
         return;
       }
-      document.getElementById('toastMsg').textContent = msg;
+      if (!toast || !msgEl) return;
+      msgEl.textContent = msg;
       toast.classList.remove('hidden');
       toast.classList.add('flex');
       clearTimeout(toastTimer);
@@ -1538,14 +1540,6 @@
       }
     }
 
-    function triggerFileImport() {
-      const el = document.getElementById('fileImportInput');
-      if (el) {
-        el.value = '';
-        el.click();
-      }
-    }
-
     function hasImageMagicBytes(buffer) {
       if (!buffer || buffer.byteLength < 12) return false;
       const b = new Uint8Array(buffer, 0, Math.min(16, buffer.byteLength));
@@ -1810,42 +1804,50 @@
       const totalPages = pdfDoc.numPages;
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        freeCanvas(canvas);
+        throw new Error('Unable to allocate PDF render canvas.');
+      }
       let imported = 0;
 
-      for (let p = 1; p <= totalPages; p++) {
-        if (state.operationCancelled) break;
-        updateProgressOverlay({
-          title: 'Importing PDF...',
-          subtitle: `Importing PDF: Page ${p} of ${totalPages}...`,
-          current: p,
-          total: totalPages
-        });
+      try {
+        for (let p = 1; p <= totalPages; p++) {
+          if (state.operationCancelled) break;
+          updateProgressOverlay({
+            title: 'Importing PDF...',
+            subtitle: `Importing PDF: Page ${p} of ${totalPages}...`,
+            current: p,
+            total: totalPages
+          });
 
-        const pdfPage = await pdfDoc.getPage(p);
-        const baseVp = pdfPage.getViewport({ scale: 1 });
-        const maxSide = Math.max(baseVp.width, baseVp.height) || 1;
-        const safeScale = Math.min(1.8, 1800 / maxSide);
-        const vp = pdfPage.getViewport({ scale: safeScale });
+          const pdfPage = await pdfDoc.getPage(p);
+          const baseVp = pdfPage.getViewport({ scale: 1 });
+          const maxSide = Math.max(baseVp.width, baseVp.height) || 1;
+          const safeScale = Math.min(1.8, 1800 / maxSide);
+          const vp = pdfPage.getViewport({ scale: safeScale });
 
-        canvas.width = Math.max(1, Math.round(vp.width));
-        canvas.height = Math.max(1, Math.round(vp.height));
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+          canvas.width = Math.max(1, Math.round(vp.width));
+          canvas.height = Math.max(1, Math.round(vp.height));
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-        const thumbSrc = await generateThumbnail(dataUrl);
+          await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+          const thumbSrc = await generateThumbnail(dataUrl);
 
-        state.pages.push({
-          id: 'pg_' + Date.now() + '_' + p + '_' + Math.random().toString(36).slice(2, 6),
-          title: totalPages > 1 ? `${file.name} (p.${p})` : file.name,
-          type: 'pdf',
-          baseSrc: dataUrl,
-          thumbSrc,
-          adjustments: createDefaultAdjustments()
-        });
-        imported++;
-        if (p % 2 === 0) await yieldToMain();
+          state.pages.push({
+            id: 'pg_' + Date.now() + '_' + p + '_' + Math.random().toString(36).slice(2, 6),
+            title: totalPages > 1 ? `${file.name} (p.${p})` : file.name,
+            type: 'pdf',
+            baseSrc: dataUrl,
+            thumbSrc,
+            adjustments: createDefaultAdjustments()
+          });
+          imported++;
+          if (p % 2 === 0) await yieldToMain();
+        }
+      } finally {
+        freeCanvas(canvas);
       }
       return imported;
     }
@@ -1882,100 +1884,113 @@
       c.width = pageW;
       c.height = pageH;
       const ctx = c.getContext('2d');
-      ctx.font = `${fontSize}px Inter, sans-serif`;
-
-      const wrappedLines = [];
-      const paragraphs = rawText.replace(/\r\n/g, '\n').split('\n');
-      for (const para of paragraphs) {
-        if (para.trim() === '') { wrappedLines.push(''); continue; }
-        const words = para.split(/\s+/);
-        let line = '';
-        for (const word of words) {
-          const test = line ? `${line} ${word}` : word;
-          if (ctx.measureText(test).width > maxWidth && line) {
-            wrappedLines.push(line);
-            line = word;
-          } else {
-            line = test;
-          }
-        }
-        if (line) wrappedLines.push(line);
+      if (!ctx) {
+        freeCanvas(c);
+        return 0;
       }
-
-      const linesPerPage = Math.max(1, Math.floor((pageH - marginTop - marginBottom) / lineHeight));
-      const totalPages = Math.max(1, Math.ceil(wrappedLines.length / linesPerPage));
-      let created = 0;
-
-      for (let p = 0; p < totalPages; p++) {
-        if (state.operationCancelled) break;
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, pageW, pageH);
-        ctx.fillStyle = '#0f172a';
+      try {
         ctx.font = `${fontSize}px Inter, sans-serif`;
-        ctx.textBaseline = 'top';
 
-        const slice = wrappedLines.slice(p * linesPerPage, (p + 1) * linesPerPage);
-        slice.forEach((ln, idx) => ctx.fillText(ln, marginX, marginTop + idx * lineHeight));
+        const wrappedLines = [];
+        const paragraphs = rawText.replace(/\r\n/g, '\n').split('\n');
+        for (const para of paragraphs) {
+          if (para.trim() === '') { wrappedLines.push(''); continue; }
+          const words = para.split(/\s+/);
+          let line = '';
+          for (const word of words) {
+            const test = line ? `${line} ${word}` : word;
+            if (ctx.measureText(test).width > maxWidth && line) {
+              wrappedLines.push(line);
+              line = word;
+            } else {
+              line = test;
+            }
+          }
+          if (line) wrappedLines.push(line);
+        }
 
-        const dataUrl = c.toDataURL('image/jpeg', 0.9);
-        const thumbSrc = await generateThumbnail(dataUrl);
-        state.pages.push({
-          id: 'pg_' + Date.now() + '_' + p + '_' + Math.random().toString(36).slice(2, 6),
-          title: totalPages > 1 ? `${fileName} (p.${p + 1})` : fileName,
-          type,
-          baseSrc: dataUrl,
-          thumbSrc,
-          adjustments: createDefaultAdjustments()
-        });
-        created++;
-        if (p % 3 === 0) await yieldToMain();
+        const linesPerPage = Math.max(1, Math.floor((pageH - marginTop - marginBottom) / lineHeight));
+        const totalPages = Math.max(1, Math.ceil(wrappedLines.length / linesPerPage));
+        let created = 0;
+
+        for (let p = 0; p < totalPages; p++) {
+          if (state.operationCancelled) break;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, pageW, pageH);
+          ctx.fillStyle = '#0f172a';
+          ctx.font = `${fontSize}px Inter, sans-serif`;
+          ctx.textBaseline = 'top';
+
+          const slice = wrappedLines.slice(p * linesPerPage, (p + 1) * linesPerPage);
+          slice.forEach((ln, idx) => ctx.fillText(ln, marginX, marginTop + idx * lineHeight));
+
+          const dataUrl = c.toDataURL('image/jpeg', 0.9);
+          const thumbSrc = await generateThumbnail(dataUrl);
+          state.pages.push({
+            id: 'pg_' + Date.now() + '_' + p + '_' + Math.random().toString(36).slice(2, 6),
+            title: totalPages > 1 ? `${fileName} (p.${p + 1})` : fileName,
+            type,
+            baseSrc: dataUrl,
+            thumbSrc,
+            adjustments: createDefaultAdjustments()
+          });
+          created++;
+          if (p % 3 === 0) await yieldToMain();
+        }
+        return created;
+      } finally {
+        freeCanvas(c);
       }
-      return created;
     }
 
     async function loadSamplePages() {
       const samples = [
         { title: 'Invoice_Scan_01.jpg', bg: '#f8fafc', accent: '#4f46e5', heading: 'INVOICE #2026-084', sub: 'DocuScan Enterprise Services', lines: ['Client: Horizon Digital Labs', 'Date: December 4, 2026', 'Amount Due: $2,450.00', 'Status: Approved for Processing'] },
-        { title: 'Project_Brief.docx', bg: '#ffffff', accent: '#059669', heading: 'Q4 Product Roadmap', sub: 'Executive Summary & Milestones', lines: ['1. Mobile-first PDF scanning engine', '2. Real-time 8-point border auto-detection', '3. Outward/Inward Zoom In & Zoom Out controls', '4. Fast large-PDF & ZIP export pipeline'] },
+        { title: 'Project_Brief.docx', bg: '#ffffff', accent: '#059669', heading: 'Q4 Product Roadmap', sub: 'Executive Summary & Milestones', lines: ['1. Mobile-first PDF scanning engine', '2. Real-time 8-point border auto-detection', '3. Mobile Gallery multi-photo import', '4. Fast large-PDF & ZIP export pipeline'] },
         { title: 'Meeting_Notes.jpg', bg: '#fffbeb', accent: '#d97706', heading: 'Design Review Notes', sub: 'Sprint 14 Action Items', lines: ['• Finalize volume-style filter slider UI', '• Verify touch swipe navigation on mobile', '• Add Roman numeral page number formats', '• Complete QA pass before release'] }
       ];
 
-      for (const s of samples) {
-        const c = document.createElement('canvas');
-        c.width = 794;
-        c.height = 1123;
-        const ctx = c.getContext('2d');
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(0, 0, c.width, c.height);
-        ctx.fillStyle = s.bg;
-        ctx.fillRect(36, 36, c.width - 72, c.height - 72);
-        ctx.fillStyle = s.accent;
-        ctx.fillRect(36, 36, c.width - 72, 18);
+      const c = document.createElement('canvas');
+      c.width = 794;
+      c.height = 1123;
+      const ctx = c.getContext('2d');
+      try {
+        if (!ctx) return;
+        for (const s of samples) {
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.fillStyle = s.bg;
+          ctx.fillRect(36, 36, c.width - 72, c.height - 72);
+          ctx.fillStyle = s.accent;
+          ctx.fillRect(36, 36, c.width - 72, 18);
 
-        ctx.fillStyle = '#0f172a';
-        ctx.font = 'bold 42px Inter, sans-serif';
-        ctx.fillText(s.heading, 86, 150);
-        ctx.fillStyle = '#475569';
-        ctx.font = '24px Inter, sans-serif';
-        ctx.fillText(s.sub, 86, 195);
-        ctx.strokeStyle = '#e2e8f0';
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(86, 225); ctx.lineTo(708, 225); ctx.stroke();
+          ctx.fillStyle = '#0f172a';
+          ctx.font = 'bold 42px Inter, sans-serif';
+          ctx.fillText(s.heading, 86, 150);
+          ctx.fillStyle = '#475569';
+          ctx.font = '24px Inter, sans-serif';
+          ctx.fillText(s.sub, 86, 195);
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(86, 225); ctx.lineTo(708, 225); ctx.stroke();
 
-        ctx.fillStyle = '#1e293b';
-        ctx.font = '24px Inter, sans-serif';
-        s.lines.forEach((line, idx) => ctx.fillText(line, 86, 290 + idx * 62));
+          ctx.fillStyle = '#1e293b';
+          ctx.font = '24px Inter, sans-serif';
+          s.lines.forEach((line, idx) => ctx.fillText(line, 86, 290 + idx * 62));
 
-        const dataUrl = c.toDataURL('image/jpeg', 0.92);
-        const thumbSrc = await generateThumbnail(dataUrl);
-        state.pages.push({
-          id: 'pg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-          title: s.title,
-          type: 'image',
-          baseSrc: dataUrl,
-          thumbSrc,
-          adjustments: createDefaultAdjustments()
-        });
+          const dataUrl = c.toDataURL('image/jpeg', 0.92);
+          const thumbSrc = await generateThumbnail(dataUrl);
+          state.pages.push({
+            id: 'pg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+            title: s.title,
+            type: 'image',
+            baseSrc: dataUrl,
+            thumbSrc,
+            adjustments: createDefaultAdjustments()
+          });
+        }
+      } finally {
+        freeCanvas(c);
       }
       await syncExistingTemplatePagesSize();
       updateWorkspaceUI();
@@ -2424,11 +2439,13 @@
 
     function applySharpenConvolution(ctx, w, h, amount) {
       const strength = (amount / 100) * 0.85;
-      if (strength <= 0) return;
+      if (w < 3 || h < 3 || strength <= 0) return;
       const srcData = ctx.getImageData(0, 0, w, h);
       const src = srcData.data;
       const out = ctx.createImageData(w, h);
       const dst = out.data;
+      // Preserve 1px outer borders so JPEG exports never develop black border artifacts
+      dst.set(src);
       const center = 1 + 4 * strength;
       const side = -strength;
 
@@ -2737,21 +2754,26 @@
 
       const img = await loadImage(page.baseSrc);
       const offscreen = document.createElement('canvas');
-      offscreen.width = img.naturalWidth;
-      offscreen.height = img.naturalHeight;
-      const ctx = offscreen.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, offscreen.width, offscreen.height);
-      ctx.drawImage(img, 0, 0, offscreen.width, offscreen.height);
-      drawEraserStrokesOnContext(ctx, offscreen.width, offscreen.height, eraserState.strokes);
+      try {
+        offscreen.width = img.naturalWidth;
+        offscreen.height = img.naturalHeight;
+        const ctx = offscreen.getContext('2d');
+        if (!ctx) throw new Error('Unable to allocate eraser buffer.');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, offscreen.width, offscreen.height);
+        ctx.drawImage(img, 0, 0, offscreen.width, offscreen.height);
+        drawEraserStrokesOnContext(ctx, offscreen.width, offscreen.height, eraserState.strokes);
 
-      page.baseSrc = offscreen.toDataURL('image/jpeg', 0.94);
-      page.thumbSrc = await generateThumbnail(page.baseSrc);
-      activeViewerImgCache = { src: null, img: null };
+        page.baseSrc = offscreen.toDataURL('image/jpeg', 0.94);
+        page.thumbSrc = await generateThumbnail(page.baseSrc);
+        activeViewerImgCache = { src: null, img: null };
 
-      exitEraserMode(true);
-      updateWorkspaceUI();
-      showToast('Eraser changes saved to page!');
+        exitEraserMode(true);
+        updateWorkspaceUI();
+        showToast('Eraser changes saved to page!');
+      } finally {
+        freeCanvas(offscreen);
+      }
     }
 
     function updateEraserCursor(e) {
@@ -2925,17 +2947,22 @@
       if (!page) return;
       const img = await loadImage(page.baseSrc);
       const c = document.createElement('canvas');
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, c.width, c.height);
-      ctx.drawImage(img, 0, 0, c.width, c.height);
-      drawStyledTextOnCanvas(ctx, c.width, c.height);
+      try {
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        const ctx = c.getContext('2d');
+        if (!ctx) throw new Error('Unable to allocate text edit buffer.');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        drawStyledTextOnCanvas(ctx, c.width, c.height);
 
-      page.baseSrc = c.toDataURL('image/jpeg', 0.94);
-      page.thumbSrc = await generateThumbnail(page.baseSrc);
-      activeViewerImgCache = { src: null, img: null };
+        page.baseSrc = c.toDataURL('image/jpeg', 0.94);
+        page.thumbSrc = await generateThumbnail(page.baseSrc);
+        activeViewerImgCache = { src: null, img: null };
+      } finally {
+        freeCanvas(c);
+      }
 
       textEditState.text = '';
       document.getElementById('editTextInput').value = '';
@@ -3014,18 +3041,23 @@
       const rad = (deg * Math.PI) / 180;
       const swap = Math.abs(deg) % 180 === 90;
       const c = document.createElement('canvas');
-      c.width = swap ? img.naturalHeight : img.naturalWidth;
-      c.height = swap ? img.naturalWidth : img.naturalHeight;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, c.width, c.height);
-      ctx.translate(c.width / 2, c.height / 2);
-      ctx.rotate(rad);
-      ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+      try {
+        c.width = swap ? img.naturalHeight : img.naturalWidth;
+        c.height = swap ? img.naturalWidth : img.naturalHeight;
+        const ctx = c.getContext('2d');
+        if (!ctx) throw new Error('Unable to allocate rotate buffer.');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.translate(c.width / 2, c.height / 2);
+        ctx.rotate(rad);
+        ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
 
-      page.baseSrc = c.toDataURL('image/jpeg', 0.94);
-      page.thumbSrc = await generateThumbnail(page.baseSrc);
-      activeViewerImgCache = { src: null, img: null };
+        page.baseSrc = c.toDataURL('image/jpeg', 0.94);
+        page.thumbSrc = await generateThumbnail(page.baseSrc);
+        activeViewerImgCache = { src: null, img: null };
+      } finally {
+        freeCanvas(c);
+      }
       textEditState.previewImg = await loadImage(page.baseSrc);
       renderEditTextPreview();
       await renderActiveViewerPage(true);
@@ -3552,14 +3584,16 @@
       const c = state.crop.rawCanvas || document.getElementById('cropCanvas');
       if (!c || !c.width || !c.height) return false;
       let detected = null;
+      let sample = null;
 
       try {
         const sw = 180;
         const sh = Math.max(60, Math.round((c.height / c.width) * sw));
-        const sample = document.createElement('canvas');
+        sample = document.createElement('canvas');
         sample.width = sw;
         sample.height = sh;
         const sctx = sample.getContext('2d', { willReadFrequently: true });
+        if (!sctx) return false;
         sctx.drawImage(c, 0, 0, sw, sh);
         const rgba = sctx.getImageData(0, 0, sw, sh).data;
 
@@ -3709,7 +3743,9 @@
             }
           }
         }
-      } catch (_) {}
+      } catch (_) {} finally {
+        freeCanvas(sample);
+      }
 
       if (detected) {
         state.crop.corners = detected;
@@ -4619,14 +4655,18 @@
       if (!docPages.length) return;
 
       const work = document.createElement('canvas');
-      for (const page of state.pages) {
-        if ((page.type !== 'front' && page.type !== 'last') || !page.templateConfig) continue;
-        const dims = await getReferenceDocumentDimensions(page.type);
-        work.width = dims.width;
-        work.height = dims.height;
-        renderTemplateOnCanvas(work, page.templateConfig);
-        page.baseSrc = work.toDataURL('image/jpeg', 0.94);
-        page.thumbSrc = await generateThumbnail(page.baseSrc);
+      try {
+        for (const page of state.pages) {
+          if ((page.type !== 'front' && page.type !== 'last') || !page.templateConfig) continue;
+          const dims = await getReferenceDocumentDimensions(page.type);
+          work.width = dims.width;
+          work.height = dims.height;
+          renderTemplateOnCanvas(work, page.templateConfig);
+          page.baseSrc = work.toDataURL('image/jpeg', 0.94);
+          page.thumbSrc = await generateThumbnail(page.baseSrc);
+        }
+      } finally {
+        freeCanvas(work);
       }
     }
 
