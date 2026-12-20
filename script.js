@@ -56,8 +56,6 @@
       cameraFacing: 'environment',
       cameraTorchOn: false,
       cameraGridVisible: false,
-      cameraZoom: 0.65,
-      cameraDigitalZoom: 0.65,
       cameraFocusMode: 'auto',
       cameraFocusLevel: 0.5,
       cameraFocusHwSupported: false,
@@ -416,14 +414,7 @@
       });
     }
 
-    const MIN_CAMERA_ZOOM = 0.05;
-    const MAX_CAMERA_ZOOM = 3.0;
-    const DEFAULT_CAMERA_ZOOM = 0.65;
     const DEFAULT_CAMERA_RATIO = 9 / 16;
-    const CAMERA_ZOOM_STEPS = [0.65, 1.0, 0.9, 0.75, 0.5, 1.5, 2.0, 3.0, 0.25, 0.05];
-    let cameraZoomHwBusy = false;
-    let cameraZoomHwPending = null;
-    let cameraZoomSuppressClick = false;
     let cameraFocusHwBusy = false;
     let cameraFocusHwPending = null;
     let cameraFocusReticleTimer = null;
@@ -760,194 +751,13 @@
         }
       }
       resetCameraScanHint();
-      syncCameraZoomUI();
     }
 
-    function clampCameraZoom(val) {
-      const n = Number(val);
-      if (!Number.isFinite(n)) return DEFAULT_CAMERA_ZOOM;
-      const clamped = Math.max(MIN_CAMERA_ZOOM, Math.min(MAX_CAMERA_ZOOM, n));
-      return Math.round(clamped * 100) / 100;
-    }
-
-    function computeDigitalZoomForRender(targetZoom, track) {
-      let hwActual = 1;
-      if (track && typeof track.getCapabilities === 'function' && typeof track.getSettings === 'function') {
-        try {
-          const caps = track.getCapabilities();
-          const settings = track.getSettings();
-          if (caps && caps.zoom && typeof settings.zoom === 'number' && settings.zoom > 0) {
-            hwActual = settings.zoom;
-          }
-        } catch (_) {}
-      }
-      return Math.max(MIN_CAMERA_ZOOM, targetZoom / hwActual);
-    }
-
-    function formatCameraZoomLabel(zoom) {
-      const z = clampCameraZoom(zoom);
-      if (z >= 0.995) return `${Math.round(z * 100)}%`;
-      if (Math.abs(z - 0.5) < 0.006) return '50%';
-      return `-${Math.round((1 - z) * 100)}%`;
-    }
-
-    function syncCameraZoomUI() {
-      const zoom = clampCameraZoom(state.cameraZoom ?? DEFAULT_CAMERA_ZOOM);
-      const pct = Math.round(zoom * 100);
-      const labelText = formatCameraZoomLabel(zoom);
-      const btn = document.getElementById('cameraZoomBtn');
-      if (btn) {
-        btn.textContent = labelText;
-        btn.className = pct !== 100
-          ? 'px-3 py-1.5 rounded-xl bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 text-xs font-bold whitespace-nowrap shrink-0 backdrop-blur-sm transition'
-          : 'px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-slate-200 text-xs font-semibold whitespace-nowrap shrink-0 backdrop-blur-sm transition';
-      }
-
-      const dragLabel = document.getElementById('cameraZoomDragLabel');
-      const dragSlider = document.getElementById('cameraZoomDragBtn');
-      const trackFill = document.getElementById('cameraZoomTrackFill');
-      if (dragLabel) dragLabel.textContent = labelText;
-      if (dragSlider) dragSlider.setAttribute('aria-valuenow', String(pct));
-      if (trackFill) {
-        const normPct = Math.max(0, Math.min(100, ((zoom - MIN_CAMERA_ZOOM) / (MAX_CAMERA_ZOOM - MIN_CAMERA_ZOOM)) * 100));
-        trackFill.style.left = `${(50 - normPct / 2).toFixed(2)}%`;
-        trackFill.style.width = `${normPct.toFixed(1)}%`;
-      }
-      document.querySelectorAll('.camera-zoom-preset').forEach(p => {
-        const active = Math.abs(parseFloat(p.dataset.camZoom) - zoom) < 0.01;
-        p.className = active
-          ? 'camera-zoom-preset px-2.5 py-0.5 rounded-full bg-emerald-500/30 border border-emerald-400/70 text-[11px] font-bold text-emerald-100 whitespace-nowrap shrink-0 transition'
-          : 'camera-zoom-preset px-2.5 py-0.5 rounded-full bg-black/55 hover:bg-black/75 border border-white/20 text-[11px] font-semibold text-slate-200 whitespace-nowrap shrink-0 transition';
-      });
-
-      const video = document.getElementById('cameraVideo');
-      const shell = document.getElementById('cameraShell');
-      if (video) {
-        const dz = state.cameraDigitalZoom || 1;
-        const vw = video.videoWidth;
-        const vh = video.videoHeight;
-        const rect = shell && shell.getBoundingClientRect();
-        if (Math.abs(dz - 1) > 0.005 && vw && vh && rect && rect.width && rect.height) {
-          const coverScale = Math.max(rect.width / vw, rect.height / vh);
-          const previewScaleRatio = dz;
-          video.style.width = `${(vw * coverScale).toFixed(2)}px`;
-          video.style.height = `${(vh * coverScale).toFixed(2)}px`;
-          video.style.maxWidth = 'none';
-          video.style.maxHeight = 'none';
-          video.style.left = '50%';
-          video.style.top = '50%';
-          video.style.right = 'auto';
-          video.style.bottom = 'auto';
-          video.style.objectFit = 'fill';
-          video.style.transformOrigin = 'center center';
-          video.style.transform = `translate(-50%, -50%) scale(${previewScaleRatio.toFixed(4)})`;
-        } else {
-          video.style.width = '';
-          video.style.height = '';
-          video.style.maxWidth = '';
-          video.style.maxHeight = '';
-          video.style.left = '';
-          video.style.top = '';
-          video.style.right = '';
-          video.style.bottom = '';
-          video.style.objectFit = '';
-          video.style.transformOrigin = 'center center';
-          video.style.transform = '';
-        }
-      }
-    }
-
-    async function flushPendingHardwareCameraZoom() {
-      if (cameraZoomHwBusy) return;
-      cameraZoomHwBusy = true;
-      try {
-        while (cameraZoomHwPending !== null) {
-          const z = cameraZoomHwPending;
-          cameraZoomHwPending = null;
-          const track = state.cameraStream && state.cameraStream.getVideoTracks()[0];
-          if (!track || typeof track.getCapabilities !== 'function' || typeof track.applyConstraints !== 'function' || typeof track.getSettings !== 'function') {
-            continue;
-          }
-          try {
-            const caps = track.getCapabilities();
-            const before = track.getSettings();
-            if (caps && caps.zoom && typeof before.zoom === 'number') {
-              const hwTarget = Math.min(caps.zoom.max, Math.max(caps.zoom.min, z));
-              await track.applyConstraints({ advanced: [{ zoom: hwTarget }] });
-              if (state.cameraStream?.getVideoTracks()[0] === track) {
-                state.cameraDigitalZoom = computeDigitalZoomForRender(state.cameraZoom, track);
-                syncCameraZoomUI();
-              }
-            }
-          } catch (_) {
-            state.cameraDigitalZoom = clampCameraZoom(state.cameraZoom);
-            syncCameraZoomUI();
-          }
-        }
-      } finally {
-        cameraZoomHwBusy = false;
-      }
-    }
-
-    function setCameraZoom(targetZoom = DEFAULT_CAMERA_ZOOM) {
-      const z = clampCameraZoom(targetZoom);
-      state.cameraZoom = z;
-      const track = state.cameraStream && state.cameraStream.getVideoTracks()[0];
-      state.cameraDigitalZoom = computeDigitalZoomForRender(z, track);
-      syncCameraZoomUI();
-      if (track) {
-        cameraZoomHwPending = z;
-        flushPendingHardwareCameraZoom();
-      }
-    }
-
-    async function applyCameraZoom(targetZoom = DEFAULT_CAMERA_ZOOM) {
-      setCameraZoom(targetZoom);
-    }
-
-    function nudgeCameraZoom(delta) {
-      setCameraZoom((state.cameraZoom ?? DEFAULT_CAMERA_ZOOM) + delta);
-    }
-
-    function onCameraZoomStepClick(delta) {
-      if (cameraZoomSuppressClick) return;
-      nudgeCameraZoom(delta);
-    }
-
-    async function cycleCameraZoom() {
-      const cur = state.cameraZoom ?? DEFAULT_CAMERA_ZOOM;
-      const idx = CAMERA_ZOOM_STEPS.findIndex(v => Math.abs(v - cur) < 0.05);
-      const next = CAMERA_ZOOM_STEPS[(idx + 1) % CAMERA_ZOOM_STEPS.length];
-      await applyCameraZoom(next);
-    }
-
-    function initCameraZoomControls() {
-      const ctrl = document.getElementById('cameraZoomControl');
-      const dragBtn = document.getElementById('cameraZoomDragBtn');
-      const dragLabel = document.getElementById('cameraZoomDragLabel');
+    function initCameraControls() {
       const shell = document.getElementById('cameraShell');
       const hintEl = document.getElementById('cameraScanHint');
 
-      const updateZoomFeedback = (nextZoom, outwardDelta) => {
-        const labelText = formatCameraZoomLabel(nextZoom);
-        const dirText = outwardDelta < 0 ? `Zoom Out • ${labelText}` : `Zoom In • ${labelText}`;
-        if (dragLabel) dragLabel.textContent = labelText;
-        if (hintEl) hintEl.textContent = dirText;
-      };
-      const resetZoomFeedback = () => {
-        syncCameraZoomUI();
-        resetCameraScanHint();
-      };
-
-      // Left/right drag zoom disabled; double-tap zoom label resets to 100%
-      if (dragBtn) {
-        dragBtn.addEventListener('dblclick', e => {
-          e.preventDefault();
-          setCameraZoom(DEFAULT_CAMERA_ZOOM);
-        });
-      }
-
-      // 3. Vertical Focus Drag Slider + Viewfinder 1-Finger Drag Up/Down Focus + 2-Finger Pinch Zoom
+      // Vertical Focus Drag Slider + Viewfinder 1-Finger Drag Up/Down Focus + Tap / 2-Tap Focus
       const focusTrack = document.getElementById('cameraFocusTrack');
       const updateFocusHint = level => {
         const pct = Math.round(clampCameraFocusLevel(level) * 100);
@@ -969,7 +779,6 @@
           fStartY = e.clientY;
           fStartLevel = clampCameraFocusLevel(state.cameraFocusLevel ?? 0.5);
           try { focusTrack.setPointerCapture(e.pointerId); } catch (_) {}
-          // Also allow jumping smoothly to touched track ratio or dragging vertically from current level
           const tr = focusTrack.getBoundingClientRect();
           if (tr.height > 10) {
             const rel = Math.max(0, Math.min(1, 1 - (e.clientY - tr.top) / tr.height));
@@ -986,7 +795,6 @@
           e.stopPropagation();
           const tr = focusTrack.getBoundingClientRect();
           const span = Math.max(80, tr.height || 128);
-          // Drag up (dy < 0) increases focus; drag down (dy > 0) decreases focus
           const dy = e.clientY - fStartY;
           const nextLevel = clampCameraFocusLevel(fStartLevel - dy / span);
           setCameraManualFocus(nextLevel);
@@ -1005,25 +813,12 @@
       }
 
       if (shell) {
-        const shellPointers = new Map();
-        let pinchActive = false;
-        let pinchStartDist = 0;
-        let pinchStartZoom = DEFAULT_CAMERA_ZOOM;
         let focusDrag = null;
         let lastTap = { time: 0, x: 0, y: 0 };
         let lastMaxFocusAt = 0;
 
         shell.addEventListener('pointerdown', e => {
-          if (e.target.closest('button, label, #cameraTopBar, #cameraZoomControl, #cameraFocusControl, #cameraErrorBox, .pdf-zoom-edge')) return;
-          shellPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-          if (shellPointers.size >= 2) {
-            pinchActive = true;
-            focusDrag = null;
-            const pts = Array.from(shellPointers.values());
-            pinchStartDist = Math.max(10, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
-            pinchStartZoom = state.cameraZoom ?? DEFAULT_CAMERA_ZOOM;
-            return;
-          }
+          if (e.target.closest('button, label, #cameraTopBar, #cameraFocusControl, #cameraErrorBox')) return;
           focusDrag = {
             ptrId: e.pointerId,
             startX: e.clientX,
@@ -1034,52 +829,34 @@
         });
 
         shell.addEventListener('pointermove', e => {
-          if (!shellPointers.has(e.pointerId)) return;
-          shellPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-          if (pinchActive && shellPointers.size >= 2) {
-            if (e.cancelable) e.preventDefault();
-            const pts = Array.from(shellPointers.values());
-            const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-            const delta = dist - pinchStartDist;
-            const nextZoom = clampCameraZoom(pinchStartZoom + delta / 220);
-            setCameraZoom(nextZoom);
-            updateZoomFeedback(nextZoom, delta);
-            return;
+          if (!focusDrag || e.pointerId !== focusDrag.ptrId) return;
+          const dx = e.clientX - focusDrag.startX;
+          const dy = e.clientY - focusDrag.startY;
+          if (!focusDrag.moved) {
+            if (Math.hypot(dx, dy) <= 8) return;
+            if (Math.abs(dy) >= Math.abs(dx)) {
+              focusDrag.moved = true;
+              pulseCameraFocusReticle(focusDrag.startX, focusDrag.startY);
+            } else {
+              focusDrag = null;
+              return;
+            }
           }
-          if (focusDrag && e.pointerId === focusDrag.ptrId && shellPointers.size === 1) {
-            const dx = e.clientX - focusDrag.startX;
-            const dy = e.clientY - focusDrag.startY;
-            if (!focusDrag.moved) {
-              if (Math.hypot(dx, dy) <= 8) return;
-              if (Math.abs(dy) >= Math.abs(dx)) {
-                focusDrag.moved = true;
-                pulseCameraFocusReticle(focusDrag.startX, focusDrag.startY);
-              } else {
-                focusDrag = null;
-                return;
-              }
-            }
-            if (focusDrag.moved) {
-              if (e.cancelable) e.preventDefault();
-              // Drag up (dy < 0) = increase focus; Drag down (dy > 0) = decrease focus
-              const nextFocus = clampCameraFocusLevel(focusDrag.startFocus - dy / 170);
-              setCameraManualFocus(nextFocus);
-              updateFocusHint(nextFocus);
-            }
+          if (focusDrag.moved) {
+            if (e.cancelable) e.preventDefault();
+            const nextFocus = clampCameraFocusLevel(focusDrag.startFocus - dy / 170);
+            setCameraManualFocus(nextFocus);
+            updateFocusHint(nextFocus);
           }
         });
 
         const endShellPtr = e => {
-          const wasFocusTap = focusDrag && e.pointerId === focusDrag.ptrId && !focusDrag.moved && !pinchActive && e.type === 'pointerup';
+          const wasFocusTap = focusDrag && e.pointerId === focusDrag.ptrId && !focusDrag.moved && e.type === 'pointerup';
           const wasFocusDrag = focusDrag && e.pointerId === focusDrag.ptrId && focusDrag.moved;
           if (focusDrag && e.pointerId === focusDrag.ptrId) {
             focusDrag = null;
           }
-          shellPointers.delete(e.pointerId);
-          if (pinchActive && shellPointers.size < 2) {
-            pinchActive = false;
-            resetZoomFeedback();
-          } else if (wasFocusDrag) {
+          if (wasFocusDrag) {
             resetFocusHint();
           } else if (wasFocusTap) {
             const now = performance.now();
@@ -1097,7 +874,7 @@
         shell.addEventListener('pointerup', endShellPtr);
         shell.addEventListener('pointercancel', endShellPtr);
         shell.addEventListener('dblclick', e => {
-          if (e.target.closest('button, label, #cameraTopBar, #cameraZoomControl, #cameraFocusControl, #cameraErrorBox, .pdf-zoom-edge')) return;
+          if (e.target.closest('button, label, #cameraTopBar, #cameraFocusControl, #cameraErrorBox')) return;
           e.preventDefault();
           const now = performance.now();
           if (now - lastMaxFocusAt > 350) {
@@ -1210,8 +987,6 @@
 
     async function openCameraModal() {
       state.cameraTorchOn = false;
-      state.cameraZoom = DEFAULT_CAMERA_ZOOM;
-      state.cameraDigitalZoom = DEFAULT_CAMERA_ZOOM;
       state.cameraFocusMode = 'auto';
       state.cameraFocusLevel = 0.5;
       state.cameraFocusHwSupported = false;
@@ -1398,7 +1173,6 @@
         } catch (_) {}
       }
       syncCameraFocusUI();
-      await applyCameraZoom(state.cameraZoom ?? DEFAULT_CAMERA_ZOOM);
       syncCameraScannerLayout();
       resetCameraScanHint();
     }
@@ -1430,7 +1204,6 @@
           video.style.transformOrigin = '';
           video.style.filter = '';
         }
-        cameraZoomHwPending = null;
         cameraFocusHwPending = null;
         state.cameraMaxClarityFilter = '';
         clearTimeout(cameraFocusMaxSettleTimer);
@@ -1484,7 +1257,7 @@
       }
     }
 
-    function drawCoveredCameraCrop(drawable, srcW, srcH, viewRatio, digitalZoom = 1, focusFilter = '') {
+    function drawCoveredCameraCrop(drawable, srcW, srcH, viewRatio, focusFilter = '') {
       if (!drawable || !srcW || !srcH) {
         throw new Error('Camera frame is not available.');
       }
@@ -1499,57 +1272,42 @@
         }
       }
 
-      const z = Math.max(MIN_CAMERA_ZOOM, Number(digitalZoom) || 1);
-      // In any negative percentage (< 100%), always capture full camera frame
-      if (z < 0.995) {
-        return encodeCameraCropCanvas(drawable, 0, 0, srcW, srcH, focusFilter);
-      }
-      const sw = Math.min(srcW, Math.max(1, Math.round(coverW / z)));
-      const sh = Math.min(srcH, Math.max(1, Math.round(coverH / z)));
+      const sw = Math.min(srcW, Math.max(1, Math.round(coverW)));
+      const sh = Math.min(srcH, Math.max(1, Math.round(coverH)));
       const sx = Math.max(0, Math.round((srcW - sw) / 2));
       const sy = Math.max(0, Math.round((srcH - sh) / 2));
 
       return encodeCameraCropCanvas(drawable, sx, sy, sw, sh, focusFilter);
     }
 
-    function captureVisibleScannerRegion(video, box, viewRatio, digitalZoom = 1, focusFilter = '') {
+    function captureVisibleScannerRegion(video, box, viewRatio, focusFilter = '') {
       const vw = video.videoWidth;
       const vh = video.videoHeight;
       if (!vw || !vh) throw new Error('Camera frame is not available.');
 
-      // At negative percentage zoom (< 100%), capture the entire full-screen camera frame
-      if (clampCameraZoom(state.cameraZoom) < 0.995) {
-        return encodeCameraCropCanvas(video, 0, 0, vw, vh, focusFilter);
-      }
-
-      let vRect = video.getBoundingClientRect();
-      const dz = Math.max(MIN_CAMERA_ZOOM, Number(digitalZoom) || 1);
-      if (Math.abs(dz - 1) > 0.005 && vRect && Math.abs((vRect.width / Math.max(1, vRect.height)) - (vw / vh)) >= 0.03) {
-        syncCameraZoomUI();
-        vRect = video.getBoundingClientRect();
-      }
+      const vRect = video.getBoundingClientRect();
       const bRect = box && box.getBoundingClientRect();
-      if (
-        vRect && bRect &&
-        vRect.width > 20 && vRect.height > 20 &&
-        bRect.width > 20 && bRect.height > 20 &&
-        Math.abs((vRect.width / vRect.height) - (vw / vh)) < 0.03
-      ) {
-        const interLeft = Math.max(vRect.left, bRect.left);
-        const interRight = Math.min(vRect.right, bRect.right);
-        const interTop = Math.max(vRect.top, bRect.top);
-        const interBottom = Math.min(vRect.bottom, bRect.bottom);
+      if (vRect && bRect && vRect.width > 20 && vRect.height > 20 && bRect.width > 20 && bRect.height > 20) {
+        const scale = Math.max(vRect.width / vw, vRect.height / vh);
+        const renderW = vw * scale;
+        const renderH = vh * scale;
+        const renderLeft = vRect.left + (vRect.width - renderW) / 2;
+        const renderTop = vRect.top + (vRect.height - renderH) / 2;
+        const interLeft = Math.max(renderLeft, bRect.left);
+        const interRight = Math.min(renderLeft + renderW, bRect.right);
+        const interTop = Math.max(renderTop, bRect.top);
+        const interBottom = Math.min(renderTop + renderH, bRect.bottom);
         const interW = interRight - interLeft;
         const interH = interBottom - interTop;
         if (interW > 16 && interH > 16) {
-          const sx = Math.max(0, Math.round(((interLeft - vRect.left) / vRect.width) * vw));
-          const sy = Math.max(0, Math.round(((interTop - vRect.top) / vRect.height) * vh));
-          const sw = Math.min(vw - sx, Math.max(1, Math.round((interW / vRect.width) * vw)));
-          const sh = Math.min(vh - sy, Math.max(1, Math.round((interH / vRect.height) * vh)));
+          const sx = Math.max(0, Math.round(((interLeft - renderLeft) / renderW) * vw));
+          const sy = Math.max(0, Math.round(((interTop - renderTop) / renderH) * vh));
+          const sw = Math.min(vw - sx, Math.max(1, Math.round((interW / renderW) * vw)));
+          const sh = Math.min(vh - sy, Math.max(1, Math.round((interH / renderH) * vh)));
           return encodeCameraCropCanvas(video, sx, sy, sw, sh, focusFilter);
         }
       }
-      return drawCoveredCameraCrop(video, vw, vh, viewRatio, digitalZoom, focusFilter);
+      return drawCoveredCameraCrop(video, vw, vh, viewRatio, focusFilter);
     }
 
     async function captureCameraPhoto() {
@@ -1587,10 +1345,9 @@
           throw new Error('Camera is not ready or was closed. Tap Retry Camera.');
         }
 
-        const digitalZoom = state.cameraDigitalZoom || 1;
         const focusFilter = getCameraFocusCssFilter();
-        // Capture full screen of camera (or selected scanner ratio bounds) with zoom & focus clarity
-        const dataUrl = captureVisibleScannerRegion(video, targetEl, viewRatio, digitalZoom, focusFilter);
+        // Capture normal 9:16 scanner view with active focus clarity
+        const dataUrl = captureVisibleScannerRegion(video, targetEl, viewRatio, focusFilter);
         try { video.pause(); } catch (_) {}
 
         await new Promise(r => setTimeout(r, 180));
@@ -3449,13 +3206,7 @@
 
     async function openCropModeForCapture(dataUrl) {
       if (eraserState.active) exitEraserMode(false);
-      await initCropSession(dataUrl, true, 'crystal', false);
-      // Auto-rotate captured camera picture 90° left
-      rotateCropCanvas(-90);
-      autoDetectDocumentQuad(false);
-      fitCropCanvasToStage();
-      requestAnimationFrame(fitCropCanvasToStage);
-      updateCropOverlayUI();
+      await initCropSession(dataUrl, true, 'crystal', true);
     }
 
     async function openCropMode() {
@@ -5815,7 +5566,7 @@
     document.addEventListener('DOMContentLoaded', () => {
       initTheme();
       initCropHandles();
-      initCameraZoomControls();
+      initCameraControls();
       initEditTextControls();
       initEraserPointerEvents();
       initViewerZoomEdges();
