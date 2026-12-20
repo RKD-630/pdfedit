@@ -994,9 +994,9 @@
             Flash
           </button>
           <button id="cameraZoomBtn" type="button" onclick="cycleCameraZoom()"
-            class="px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-slate-200 text-xs font-semibold whitespace-nowrap shrink-0 backdrop-blur-sm transition"
-            title="Camera View Zoom (Normal 100% • Auto Zoom Off)">
-            100%
+            class="px-3 py-1.5 rounded-xl bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 text-xs font-bold whitespace-nowrap shrink-0 backdrop-blur-sm transition"
+            title="Camera View Zoom (Default -35%)">
+            -35%
           </button>
           <button id="cameraGridBtn" type="button" onclick="toggleCameraGrid()"
             class="px-3 py-1.5 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-slate-300 text-xs font-semibold whitespace-nowrap shrink-0 backdrop-blur-sm transition"
@@ -1047,13 +1047,13 @@
             <button type="button" onclick="setCameraZoom(0.5)" data-cam-zoom="0.5"
               class="camera-zoom-preset px-2.5 py-0.5 rounded-full bg-black/55 hover:bg-black/75 border border-white/20 text-[11px] font-semibold text-slate-200 whitespace-nowrap shrink-0 transition">50%</button>
             <button type="button" onclick="setCameraZoom(0.65)" data-cam-zoom="0.65"
-              class="camera-zoom-preset px-2.5 py-0.5 rounded-full bg-black/55 hover:bg-black/75 border border-white/20 text-[11px] font-semibold text-slate-200 whitespace-nowrap shrink-0 transition">-35%</button>
+              class="camera-zoom-preset px-2.5 py-0.5 rounded-full bg-emerald-500/30 border border-emerald-400/70 text-[11px] font-bold text-emerald-100 whitespace-nowrap shrink-0 transition">-35%</button>
             <button type="button" onclick="setCameraZoom(0.75)" data-cam-zoom="0.75"
               class="camera-zoom-preset px-2.5 py-0.5 rounded-full bg-black/55 hover:bg-black/75 border border-white/20 text-[11px] font-semibold text-slate-200 whitespace-nowrap shrink-0 transition">-25%</button>
             <button type="button" onclick="setCameraZoom(0.9)" data-cam-zoom="0.9"
               class="camera-zoom-preset px-2.5 py-0.5 rounded-full bg-black/55 hover:bg-black/75 border border-white/20 text-[11px] font-semibold text-slate-200 whitespace-nowrap shrink-0 transition">-10%</button>
             <button type="button" onclick="setCameraZoom(1.0)" data-cam-zoom="1"
-              class="camera-zoom-preset px-2.5 py-0.5 rounded-full bg-emerald-500/30 border border-emerald-400/70 text-[11px] font-bold text-emerald-100 whitespace-nowrap shrink-0 transition">100%</button>
+              class="camera-zoom-preset px-2.5 py-0.5 rounded-full bg-black/55 hover:bg-black/75 border border-white/20 text-[11px] font-semibold text-slate-200 whitespace-nowrap shrink-0 transition">100%</button>
             <button type="button" onclick="setCameraZoom(1.5)" data-cam-zoom="1.5"
               class="camera-zoom-preset px-2.5 py-0.5 rounded-full bg-black/55 hover:bg-black/75 border border-white/20 text-[11px] font-semibold text-slate-200 whitespace-nowrap shrink-0 transition">150%</button>
             <button type="button" onclick="setCameraZoom(2.0)" data-cam-zoom="2"
@@ -1067,14 +1067,14 @@
               class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-white text-sm font-bold flex items-center justify-center transition"
               title="Zoom Out (-10%)" aria-label="Zoom Out">−</button>
             <div id="cameraZoomDragBtn" role="status" aria-label="Current camera zoom level"
-              aria-valuemin="5" aria-valuemax="300" aria-valuenow="100"
+              aria-valuemin="5" aria-valuemax="300" aria-valuenow="65"
               class="relative w-24 sm:w-28 h-7 rounded-full bg-white/10 overflow-hidden flex items-center justify-center px-2.5 select-none"
-              title="Double-tap to reset to 100% normal view">
+              title="Double-tap to reset to -35% default">
               <div id="cameraZoomTrackFill"
                 class="absolute inset-y-0 bg-emerald-500/35 border-x-2 border-emerald-400 pointer-events-none"
-                style="left: 33.90%; width: 32.2%"></div>
+                style="left: 39.83%; width: 20.3%"></div>
               <span id="cameraZoomDragLabel"
-                class="relative z-10 text-[11px] font-extrabold text-white pointer-events-none">100%</span>
+                class="relative z-10 text-[11px] font-extrabold text-white pointer-events-none">-35%</span>
             </div>
             <button id="cameraZoomInBtn" type="button" onclick="onCameraZoomStepClick(0.1)"
               class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-white text-sm font-bold flex items-center justify-center transition"

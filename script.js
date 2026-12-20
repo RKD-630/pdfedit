@@ -56,8 +56,8 @@
       cameraFacing: 'environment',
       cameraTorchOn: false,
       cameraGridVisible: false,
-      cameraZoom: 1.0,
-      cameraDigitalZoom: 1.0,
+      cameraZoom: 0.65,
+      cameraDigitalZoom: 0.65,
       cameraFocusMode: 'auto',
       cameraFocusLevel: 0.5,
       cameraFocusHwSupported: false,
@@ -418,8 +418,8 @@
 
     const MIN_CAMERA_ZOOM = 0.05;
     const MAX_CAMERA_ZOOM = 3.0;
-    const DEFAULT_CAMERA_ZOOM = 1.0;
-    const CAMERA_ZOOM_STEPS = [1.0, 0.9, 0.75, 0.65, 0.5, 1.5, 2.0, 3.0, 0.25, 0.05];
+    const DEFAULT_CAMERA_ZOOM = 0.65;
+    const CAMERA_ZOOM_STEPS = [0.65, 1.0, 0.9, 0.75, 0.5, 1.5, 2.0, 3.0, 0.25, 0.05];
     let cameraZoomHwBusy = false;
     let cameraZoomHwPending = null;
     let cameraZoomSuppressClick = false;
@@ -1386,8 +1386,7 @@
         } catch (_) {}
       }
       syncCameraFocusUI();
-      // Keep native 100% normal camera view on open (auto-zoom disabled)
-      syncCameraZoomUI();
+      await applyCameraZoom(state.cameraZoom ?? DEFAULT_CAMERA_ZOOM);
       syncCameraScannerLayout();
       resetCameraScanHint();
     }
@@ -1489,12 +1488,14 @@
       }
 
       const z = Math.max(MIN_CAMERA_ZOOM, Number(digitalZoom) || 1);
+      // In any negative percentage (< 100%), always capture full camera frame
+      if (z < 0.995) {
+        return encodeCameraCropCanvas(drawable, 0, 0, srcW, srcH, focusFilter);
+      }
       const sw = Math.min(srcW, Math.max(1, Math.round(coverW / z)));
-      // Match native object-fit: cover at normal 100% zoom; expand height only when zoomed out (< 100%)
-      const preserveFullHeight = z < 0.995;
-      const sh = preserveFullHeight ? srcH : Math.min(srcH, Math.max(1, Math.round(coverH / z)));
+      const sh = Math.min(srcH, Math.max(1, Math.round(coverH / z)));
       const sx = Math.max(0, Math.round((srcW - sw) / 2));
-      const sy = preserveFullHeight ? 0 : Math.max(0, Math.round((srcH - sh) / 2));
+      const sy = Math.max(0, Math.round((srcH - sh) / 2));
 
       return encodeCameraCropCanvas(drawable, sx, sy, sw, sh, focusFilter);
     }
@@ -1503,6 +1504,11 @@
       const vw = video.videoWidth;
       const vh = video.videoHeight;
       if (!vw || !vh) throw new Error('Camera frame is not available.');
+
+      // At negative percentage zoom (< 100%), capture the entire full-screen camera frame
+      if (clampCameraZoom(state.cameraZoom) < 0.995) {
+        return encodeCameraCropCanvas(video, 0, 0, vw, vh, focusFilter);
+      }
 
       let vRect = video.getBoundingClientRect();
       const dz = Math.max(MIN_CAMERA_ZOOM, Number(digitalZoom) || 1);
