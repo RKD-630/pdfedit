@@ -419,6 +419,7 @@
     const MIN_CAMERA_ZOOM = 0.05;
     const MAX_CAMERA_ZOOM = 3.0;
     const DEFAULT_CAMERA_ZOOM = 0.65;
+    const DEFAULT_CAMERA_RATIO = 9 / 16;
     const CAMERA_ZOOM_STEPS = [0.65, 1.0, 0.9, 0.75, 0.5, 1.5, 2.0, 3.0, 0.25, 0.05];
     let cameraZoomHwBusy = false;
     let cameraZoomHwPending = null;
@@ -430,7 +431,7 @@
     let cameraScanHintTimer = null;
 
     function getCameraIdleHint() {
-      return 'Full Screen Scanner • 2× tap max focus';
+      return '9:16 Scanner • 2× tap max focus';
     }
 
     function resetCameraScanHint() {
@@ -736,16 +737,27 @@
     }
 
     function syncCameraScannerLayout() {
+      const shell = document.getElementById('cameraShell');
       const stage = document.getElementById('cameraScannerStage');
       const box = document.getElementById('cameraScannerBox');
-      if (stage) {
+      if (shell) {
+        const isDesktopViewport = window.innerWidth >= 768 && window.innerHeight >= 620;
+        shell.style.aspectRatio = isDesktopViewport ? '9 / 16' : '';
+      }
+      if (stage && box) {
         stage.style.top = '';
         stage.style.bottom = '';
-      }
-      if (box) {
-        box.style.width = '100%';
-        box.style.height = '100%';
         box.style.boxShadow = '';
+        const sRect = stage.getBoundingClientRect();
+        if (sRect.width > 0 && sRect.height > 0) {
+          const boxW = Math.min(sRect.width, sRect.height * DEFAULT_CAMERA_RATIO);
+          const boxH = Math.min(sRect.height, boxW / DEFAULT_CAMERA_RATIO);
+          box.style.width = `${Math.round(boxW)}px`;
+          box.style.height = `${Math.round(boxH)}px`;
+        } else {
+          box.style.width = '100%';
+          box.style.height = '100%';
+        }
       }
       resetCameraScanHint();
       syncCameraZoomUI();
@@ -1562,10 +1574,10 @@
       if (hint) hint.textContent = 'Scanning document...';
 
       const box = document.getElementById('cameraScannerBox');
-      const targetEl = shell || box || video;
+      const targetEl = box || shell || video;
       const boxRect = targetEl && targetEl.getBoundingClientRect();
       const rect = (boxRect && boxRect.width > 20 && boxRect.height > 20) ? boxRect : (shell || video).getBoundingClientRect();
-      const viewRatio = (rect.width && rect.height) ? (rect.width / rect.height) : (9 / 16);
+      const viewRatio = (rect.width && rect.height) ? (rect.width / rect.height) : DEFAULT_CAMERA_RATIO;
 
       try {
         const ready = await waitForVideoReady(video, myReqId, 600);
@@ -3437,7 +3449,13 @@
 
     async function openCropModeForCapture(dataUrl) {
       if (eraserState.active) exitEraserMode(false);
-      await initCropSession(dataUrl, true, 'crystal', true);
+      await initCropSession(dataUrl, true, 'crystal', false);
+      // Auto-rotate captured camera picture 90° left
+      rotateCropCanvas(-90);
+      autoDetectDocumentQuad(false);
+      fitCropCanvasToStage();
+      requestAnimationFrame(fitCropCanvasToStage);
+      updateCropOverlayUI();
     }
 
     async function openCropMode() {

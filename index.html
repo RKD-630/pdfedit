@@ -896,10 +896,10 @@
     </div>
   </div>
 
-  <!-- FULL-SCREEN MOBILE & DESKTOP DOCUMENT SCANNER CAMERA MODAL -->
-  <div id="cameraModal" class="hidden fixed inset-0 z-[60] bg-black flex items-center justify-center p-0">
+  <!-- 9:16 PORTRAIT DOCUMENT SCANNER CAMERA MODAL -->
+  <div id="cameraModal" class="hidden fixed inset-0 z-[60] bg-black/95 flex items-center justify-center p-0 md:p-4">
     <div id="cameraShell"
-      class="relative w-full max-w-none h-[100dvh] bg-black text-white overflow-hidden flex flex-col">
+      class="relative w-full max-w-none h-[100dvh] md:h-[min(92dvh,860px)] md:w-auto md:aspect-[9/16] md:max-w-[95vw] bg-black text-white md:rounded-3xl md:border md:border-slate-700/80 overflow-hidden shadow-2xl flex flex-col">
       <!-- Live Full-Screen Mobile Portrait Camera Stream -->
       <video id="cameraVideo" autoplay="" playsinline="" webkit-playsinline="" muted=""
         class="absolute inset-0 w-full h-full object-cover"></video>
@@ -1036,7 +1036,7 @@
         <div class="flex justify-center px-3 pt-2 pb-1 pointer-events-none">
           <div id="cameraScanHint"
             class="px-3 py-1 rounded-full bg-black/65 border border-white/15 text-[11px] font-medium text-slate-100 whitespace-nowrap backdrop-blur-sm">
-            Full Screen Scanner • 2× tap max focus
+            9:16 Scanner • 2× tap max focus
           </div>
         </div>
 
