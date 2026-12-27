@@ -40,6 +40,7 @@ alert:'<path d="M12 3 1.8 20.2h20.4Z"/><path d="M12 9.5V14"/><path d="M12 17.5h.
 camera:'<rect x="2.5" y="7" width="19" height="13" rx="2"/><path d="M8.5 7 10 4.5h4L15.5 7"/><circle cx="12" cy="13" r="3.5"/>',
 blank:'<rect x="4.5" y="2.5" width="15" height="19" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',
 sparkle:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/>',
+sharp:'<path d="M12 3 3.5 19h17Z"/>',
 rotL:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
 rotR:'<path d="M21 12a9 9 0 1 1-9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>'};
 const ic=(n,cls='')=>`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -66,7 +67,7 @@ const FONT_PRELOAD=FONTS.filter(f=>!['Arial','Helvetica','Times New Roman','Geor
 function regSrc(src){ const id='s'+(++srcSeq); src.id=id; sources.set(id,src); return id; }
 const getSrc=id=>sources.get(id);
 function makePage(srcId,w,h,meta){ return {id:uid(),srcId,w,h,ptype:meta.ptype,fileName:meta.fileName,tag:meta.tag,
-  crop:null,bright:0,contrast:0,dark:0,hue:0,texts:[],erasures:[],v:0,rot:0}; }
+  crop:null,bright:0,contrast:0,sharp:0,dark:0,hue:0,filter:'none',texts:[],erasures:[],v:0,rot:0}; }
 const currentPage=()=>state.pages.find(p=>p.id===state.editingId)||null;
 const idxOf=id=>state.pages.findIndex(p=>p.id===id);
 const cropOf=p=>p.crop||{x:0,y:0,w:1,h:1};
@@ -74,7 +75,7 @@ const nextPageZ=p=>Math.max(0,...p.texts.map(t=>t.z||0),...p.erasures.map(s=>s.z
 
 /* ================= HISTORY ================= */
 function serializePages(){ return JSON.stringify(state.pages.map(p=>({id:p.id,srcId:p.srcId,w:p.w,h:p.h,ptype:p.ptype,
-  fileName:p.fileName,tag:p.tag,crop:p.crop,preWarp:p.preWarp||null,bright:p.bright,contrast:p.contrast,dark:p.dark,hue:p.hue,texts:p.texts,erasures:p.erasures,rot:p.rot}))); }
+  fileName:p.fileName,tag:p.tag,crop:p.crop,preWarp:p.preWarp||null,bright:p.bright,contrast:p.contrast,sharp:p.sharp||0,dark:p.dark,hue:p.hue,filter:p.filter||'none',texts:p.texts,erasures:p.erasures,rot:p.rot}))); }
 function pushHistory(){ const snap=serializePages(); if(hist.stack[hist.i]===snap) return;
   hist.stack=hist.stack.slice(0,hist.i+1); hist.stack.push(snap); if(hist.stack.length>80) hist.stack.shift();
   hist.i=hist.stack.length-1; }
@@ -110,6 +111,85 @@ async function getBase(src,width){
 function pixelAdjust(ctx,w,h,b,c){
   const d=ctx.getImageData(0,0,w,h), px=d.data, cf=(100+c)/100, ba=b*1.2;
   for(let i=0;i<px.length;i+=4){ for(let k=0;k<3;k++){ let v=px[i+k]+ba; v=(v-128)*cf+128; px[i+k]=v<0?0:v>255?255:v; } }
+  ctx.putImageData(d,0,0);
+}
+function applyPdfFilter(ctx,w,h,filter,sharp){
+  const d=ctx.getImageData(0,0,w,h), px=d.data, n=px.length;
+  if(filter==='bw'){
+    const bs=Math.max(12,Math.round(Math.min(w,h)/28)), gw=Math.ceil(w/bs), gh=Math.ceil(h/bs);
+    const sums=new Float64Array(gw*gh), cnts=new Int32Array(gw*gh);
+    for(let y=0;y<h;y++){ const gy=(y/bs)|0;
+      for(let x=0;x<w;x++){ const i=(y*w+x)*4, gi=gy*gw+((x/bs)|0);
+        sums[gi]+=0.299*px[i]+0.587*px[i+1]+0.114*px[i+2]; cnts[gi]++; } }
+    const means=new Float32Array(gw*gh);
+    for(let gy=0;gy<gh;gy++){ for(let gx=0;gx<gw;gx++){
+      let s=0,c=0;
+      for(let dy=-1;dy<=1;dy++){ const yy=gy+dy; if(yy<0||yy>=gh) continue;
+        for(let dx=-1;dx<=1;dx++){ const xx=gx+dx; if(xx<0||xx>=gw) continue;
+          const k=yy*gw+xx; s+=sums[k]; c+=cnts[k]; } }
+      means[gy*gw+gx]=c?s/c:200;
+    } }
+    for(let y=0;y<h;y++){ const gy=(y/bs)|0;
+      for(let x=0;x<w;x++){ const i=(y*w+x)*4, bg=means[gy*gw+((x/bs)|0)];
+        const lum=0.299*px[i]+0.587*px[i+1]+0.114*px[i+2];
+        const v=clamp((lum-(bg-22))/18,0,1)*255;
+        px[i]=px[i+1]=px[i+2]=v; } }
+  } else if(filter==='clear'){
+    for(let i=0;i<n;i+=4){
+      let r=px[i], g=px[i+1], b=px[i+2];
+      const y=0.299*r+0.587*g+0.114*b, mx=Math.max(r,g,b), mn=Math.min(r,g,b);
+      if(y>188&&mx-mn<34){
+        const t=clamp((y-188)/32,0,1);
+        r=r+(255-r)*t; g=g+(255-g)*t; b=b+(255-b)*t;
+      } else {
+        r=(r-128)*1.32+124; g=(g-128)*1.32+124; b=(b-128)*1.32+124;
+        const avg=(r+g+b)/3;
+        r=avg+(r-avg)*1.18; g=avg+(g-avg)*1.18; b=avg+(b-avg)*1.18;
+      }
+      px[i]=r; px[i+1]=g; px[i+2]=b;
+    }
+  } else if(filter==='sharp'){
+    for(let i=0;i<n;i+=4){
+      px[i]=(px[i]-128)*1.18+130; px[i+1]=(px[i+1]-128)*1.18+130; px[i+2]=(px[i+2]-128)*1.18+130;
+    }
+  } else if(filter==='gray'){
+    for(let i=0;i<n;i+=4){
+      const y=0.299*px[i]+0.587*px[i+1]+0.114*px[i+2];
+      const v=(y-128)*1.24+134;
+      px[i]=px[i+1]=px[i+2]=v;
+    }
+  } else if(filter==='whiten'){
+    for(let i=0;i<n;i+=4){
+      let r=px[i], g=px[i+1], b=px[i+2];
+      const y=0.299*r+0.587*g+0.114*b, chr=Math.max(r,g,b)-Math.min(r,g,b);
+      if(y>165&&chr<38){ const t=clamp((y-165)/45,0,1);
+        r=r+(255-r)*t; g=g+(255-g)*t; b=b+(255-b)*t; }
+      px[i]=r; px[i+1]=g; px[i+2]=b;
+    }
+  } else if(filter==='ink'){
+    for(let i=0;i<n;i+=4){
+      let r=px[i], g=px[i+1], b=px[i+2];
+      const y=0.299*r+0.587*g+0.114*b;
+      if(y>208){ const t=clamp((y-208)/28,0,1); r+=(255-r)*t; g+=(255-g)*t; b+=(255-b)*t; }
+      else { r=Math.pow(r/255,1.45)*255; g=Math.pow(g/255,1.45)*255; b=Math.pow(b/255,1.45)*255; }
+      px[i]=r; px[i+1]=g; px[i+2]=b;
+    }
+  } else if(filter==='invert'){
+    for(let i=0;i<n;i+=4){ px[i]=255-px[i]; px[i+1]=255-px[i+1]; px[i+2]=255-px[i+2]; }
+  }
+  const sharpAmt=(filter==='sharp'?0.55:filter==='clear'?0.25:0)+(sharp||0)/100*0.9;
+  if(sharpAmt>0&&w>=3&&h>=3){
+    const src=new Uint8ClampedArray(px), row=w*4;
+    for(let y=1;y<h-1;y++){
+      for(let x=1;x<w-1;x++){
+        const i=y*row+x*4;
+        for(let k=0;k<3;k++){
+          const c=src[i+k];
+          px[i+k]=c+sharpAmt*(4*c-src[i+k-4]-src[i+k+4]-src[i+k-row]-src[i+k+row]);
+        }
+      }
+    }
+  }
   ctx.putImageData(d,0,0);
 }
 async function ensureFonts(){ if(fontsReady) return; try{ await Promise.all(FONT_PRELOAD.map(f=>document.fonts.load(f))); await document.fonts.ready; }catch(e){} fontsReady=true; }
@@ -203,6 +283,7 @@ async function composePage(p,outW,{text=true,erase=true}={}){
   if(!useFilter&&(p.bright||p.contrast)) pixelAdjust(ctx,W,H,p.bright,p.contrast);
   if(p.dark>0){ ctx.fillStyle=`rgba(10,12,18,${p.dark/100*0.88})`; ctx.fillRect(0,0,W,H); }
   else if(p.dark<0){ ctx.fillStyle=`rgba(255,255,255,${-p.dark/100*0.88})`; ctx.fillRect(0,0,W,H); }
+  if((p.filter&&p.filter!=='none')||p.sharp>0) applyPdfFilter(ctx,W,H,p.filter||'none',p.sharp||0);
   if(text||erase){
     if(text) await ensureFonts();
     const items=[
@@ -895,61 +976,139 @@ function resetCrop(){ const p=currentPage(); if(!p) return;
   setTool(''); }
 
 /* ---- adjustments ---- */
-let activeAdj = 'bright';
+let activeAdj = 'bright', activeAdjTab = 'bright', fltPrevSeq = 0, fltPrevKey = '';
+const PDF_FILTERS = [
+  ['none','Original'],['clear','Clear Scan'],['sharp','Sharp Text'],['bw','B&W Clean'],
+  ['gray','Gray Clean'],['whiten','Whiten BG'],['ink','Ink Boost'],['invert','Invert']
+];
+async function renderFilterPreviews(){
+  const p = currentPage(); if(!p || activeAdjTab !== 'filters') return;
+  const key = `${p.id}|${p.srcId}|${p.bright}|${p.contrast}|${p.sharp||0}|${p.dark}|${p.hue}|${p.rot||0}|${JSON.stringify(p.crop||null)}`;
+  if(fltPrevKey === key) return;
+  const seq = ++fltPrevSeq;
+  try{
+    const base = await composePage({...p, filter:'none', sharp:0}, 84, {text:false, erase:false});
+    if(seq !== fltPrevSeq || currentPage()?.id !== p.id) return;
+    fltPrevKey = key;
+    $$('#adjPaneFilters .flt-btn').forEach(b => {
+      const cv = b.querySelector('canvas'); if(!cv) return;
+      cv.width = base.width; cv.height = base.height;
+      const ctx = cv.getContext('2d');
+      ctx.drawImage(base, 0, 0);
+      const fk = b.dataset.filter;
+      if(fk !== 'none' || p.sharp > 0) applyPdfFilter(ctx, cv.width, cv.height, fk, p.sharp || 0);
+    });
+  }catch(e){}
+}
+const ADJ_MODES = [
+  ['bright','sun','Brightness'],
+  ['contrast','contrast','Contrast'],
+  ['sharp','sharp','Sharpness'],
+  ['dark','moon','Darkness'],
+  ['hue','sparkle','Hue']
+];
 function buildAdjust(){
-  const modes=[['bright','sun','Brightness'],['contrast','contrast','Contrast'],['dark','moon','Darkness'],['hue','sparkle','Hue']];
   $('#secAdjust').innerHTML='<h4>Adjust</h4>' +
-    `<div class="adj-modes" style="display:flex;gap:8px;margin-bottom:16px;">` +
-      modes.map(([k,icn,lab])=>`<button class="btn btn-sec btn-sm adj-mode-btn" data-mode="${k}" style="flex:1;padding:0;flex-direction:column;height:54px;font-size:11px;gap:2px;">${ic(icn)} ${lab}</button>`).join('') +
-    `</div>` +
-    `<div class="adj-row" style="margin-bottom:0;">
-      <div class="adj-head">
-        <span class="adj-label" id="adj-main-label" style="display:flex;align-items:center;gap:6px;"></span>
-        <span class="adj-val" id="adj-main-val">0</span>
-        <button class="mini-reset" id="adj-main-reset">Reset</button>
+    `<div class="seg adj-tabs" role="tablist" aria-label="Adjust tabs">
+      <button type="button" class="adj-tab on" data-tab="bright" role="tab" aria-selected="true">Bright</button>
+      <button type="button" class="adj-tab" data-tab="filters" role="tab" aria-selected="false">Filters</button>
+    </div>` +
+    `<div id="adjPaneBright">
+      <div class="adj-modes">` +
+        ADJ_MODES.map(([k,icn,lab])=>`<button type="button" class="btn btn-sec btn-sm adj-mode-btn" data-mode="${k}">${ic(icn)}<span>${lab}</span></button>`).join('') +
+      `</div>
+      <div class="adj-row" style="margin-bottom:0;">
+        <div class="adj-head">
+          <span class="adj-label" id="adj-main-label" style="display:flex;align-items:center;gap:6px;"></span>
+          <span class="adj-val" id="adj-main-val">0</span>
+          <button type="button" class="mini-reset" id="adj-main-reset">Reset</button>
+        </div>
+        <input type="range" min="-100" max="100" value="0" step="1" id="adj-main-slider">
       </div>
-      <input type="range" min="-100" max="100" value="0" step="1" id="adj-main-slider">
+    </div>` +
+    `<div id="adjPaneFilters" hidden>
+      <div class="flt-grid">` +
+        PDF_FILTERS.map(([k,lab])=>`<button type="button" class="flt-btn" data-filter="${k}"><span class="flt-thumb"><canvas></canvas></span><span class="flt-lbl">${lab}</span></button>`).join('') +
+      `</div>
     </div>`;
+
+  $$('.adj-tab').forEach(b => b.addEventListener('click', () => {
+    activeAdjTab = b.dataset.tab; syncAdjust();
+  }));
 
   const slider = $('#adj-main-slider');
   $$('.adj-mode-btn').forEach(b => {
     b.addEventListener('click', () => { activeAdj = b.dataset.mode; syncAdjust(); });
   });
-
   slider.addEventListener('input', () => {
     const p = currentPage(); if(!p) return;
     p[activeAdj] = +slider.value;
-    $('#adj-main-val').textContent = (slider.value > 0 ? '+' : '') + slider.value;
+    $('#adj-main-val').textContent = (activeAdj !== 'sharp' && slider.value > 0 ? '+' : '') + slider.value;
     renderEditorCanvas(); markDirty([p]);
   });
   slider.addEventListener('change', () => pushHistory());
-
   $('#adj-main-reset').addEventListener('click', () => {
     const p = currentPage(); if(!p) return;
     p[activeAdj] = 0;
     syncAdjust(); renderEditorCanvas(); markDirty([p]); pushHistory();
   });
+
+  const fltGrid = $('#adjPaneFilters .flt-grid');
+  let fgDown = false, fgStartX = 0, fgScroll = 0, fgDragged = false;
+  fltGrid.addEventListener('pointerdown', e => {
+    if(e.pointerType !== 'mouse' || e.button !== 0) return;
+    fgDown = true; fgStartX = e.clientX; fgScroll = fltGrid.scrollLeft; fgDragged = false;
+  });
+  window.addEventListener('pointermove', e => {
+    if(!fgDown) return;
+    const dx = e.clientX - fgStartX;
+    if(Math.abs(dx) > 5) fgDragged = true;
+    if(fgDragged) fltGrid.scrollLeft = fgScroll - dx;
+  });
+  window.addEventListener('pointerup', () => { fgDown = false; });
+
+  $$('.flt-btn').forEach(b => b.addEventListener('click', () => {
+    if(fgDragged){ fgDragged = false; return; }
+    const p = currentPage(); if(!p) return;
+    p.filter = b.dataset.filter;
+    b.scrollIntoView({inline:'nearest', block:'nearest'});
+    syncAdjust(); renderEditorCanvas(); markDirty([p]); pushHistory();
+  }));
 }
 function syncAdjust(){
   const p = currentPage(); if(!p) return;
-  const modes = [['bright','sun','Brightness'],['contrast','contrast','Contrast'],['dark','moon','Darkness'],['hue','sparkle','Hue']];
-  
+  $$('.adj-tab').forEach(b => {
+    const on = b.dataset.tab === activeAdjTab;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  $('#adjPaneBright').hidden = activeAdjTab !== 'bright';
+  $('#adjPaneFilters').hidden = activeAdjTab !== 'filters';
+
   $$('.adj-mode-btn').forEach(b => {
     const isAct = b.dataset.mode === activeAdj;
     b.classList.toggle('btn-sec', !isAct);
     b.classList.toggle('btn-primary', isAct);
   });
-  
-  const modeData = modes.find(m => m[0] === activeAdj);
+  const modeData = ADJ_MODES.find(m => m[0] === activeAdj);
   if(modeData){
     $('#adj-main-label').innerHTML = `${ic(modeData[1])} ${modeData[2]}`;
     const svg = $('#adj-main-label svg');
     if(svg){ svg.style.width = '15px'; svg.style.height = '15px'; }
   }
-  
+  const slider = $('#adj-main-slider');
+  slider.min = activeAdj === 'sharp' ? 0 : -100;
+  slider.max = 100;
   const val = p[activeAdj] || 0;
-  $('#adj-main-slider').value = val;
-  $('#adj-main-val').textContent = (val > 0 ? '+' : '') + val;
+  slider.value = val;
+  $('#adj-main-val').textContent = (activeAdj !== 'sharp' && val > 0 ? '+' : '') + val;
+
+  const curF = p.filter || 'none';
+  $$('.flt-btn').forEach(b => b.classList.toggle('on', b.dataset.filter === curF));
+  if(activeAdjTab === 'filters'){
+    renderFilterPreviews();
+    $('#adjPaneFilters .flt-btn.on')?.scrollIntoView({inline:'nearest', block:'nearest'});
+  }
 }
 
 /* ---- text ---- */
@@ -1353,9 +1512,10 @@ async function renderRail(){
 /* ================= SHEETS / POPOVERS / MODALS ================= */
 function openSheet({title,body}){
   closeSheet(); const host=$('#sheetHost');
-  host.innerHTML=`<div class="backdrop"></div><div class="sheet" role="dialog" aria-modal="true"><div class="sheet-grab"></div>${title?`<h3>${esc(title)}</h3>`:''}<div class="sheet-body"></div></div>`;
+  host.innerHTML=`<div class="backdrop"></div><div class="sheet" role="dialog" aria-modal="true"><div class="sheet-grab"></div><button type="button" class="icon-btn sheet-close" aria-label="Close">${ic('x')}</button>${title?`<h3>${esc(title)}</h3>`:''}<div class="sheet-body"></div></div>`;
   host.hidden=false; host.querySelector('.sheet-body').appendChild(body);
   host.querySelector('.backdrop').addEventListener('click',closeSheet);
+  host.querySelector('.sheet-close').addEventListener('click',closeSheet);
 }
 function closeSheet(){ const host=$('#sheetHost'); if(host.hidden) return;
   const moved=host.querySelector('#secCrop,#secText,#secErase,#secAdjust,#secPgNum');
@@ -1742,7 +1902,7 @@ function wireStatic(){
     ])});
   }));
   $('#mbAdjust').addEventListener('click', () => withEditor(() => {
-    setTool(''); openSheet({title:'Adjust',body:$('#secAdjust')});
+    setTool(''); openSheet({body:$('#secAdjust')});
   }));
   const renderMobToolBar = () => {
     const bar = $('#mobToolBar'); if(!bar) return;

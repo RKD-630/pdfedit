@@ -345,6 +345,19 @@ body:not(.has-doc) #bulkBar{bottom:18px}
 .ed-page-acts .btn-sm{flex:1;min-width:0;padding:0 8px;gap:4px;font-size:12.5px}
 .ed-page-acts .btn-sm svg{width:14px;height:14px}
 .order-row .pos{font-family:var(--mono);font-size:12.5px;color:var(--ink2);flex:1;text-align:center}
+.adj-tabs{margin-bottom:13px;background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.adj-tabs button{flex:1}
+.adj-modes{display:flex;gap:5px;margin-bottom:14px}
+.adj-mode-btn{flex:1;min-width:0;padding:0 2px;flex-direction:column;height:52px;font-size:10px;gap:2px}
+.adj-mode-btn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.flt-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.flt-btn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;border-radius:10px;border:1.5px solid var(--line);
+  background:var(--panel);color:var(--ink);transition:all .14s;min-width:0}
+.flt-btn:hover{border-color:var(--accent);color:var(--accent)}
+.flt-btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.flt-thumb{width:100%;aspect-ratio:3/4;border-radius:6px;overflow:hidden;background:#f4f5f8;display:grid;place-items:center}
+.flt-thumb canvas{max-width:100%;max-height:100%;width:auto;height:auto}
+.flt-lbl{font-size:11px;font-weight:600;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .adj-row{margin-bottom:15px}
 .adj-head{display:flex;align-items:center;gap:8px;margin-bottom:7px}
 .adj-head svg{width:15px;height:15px;color:var(--ink2)}
@@ -453,7 +466,9 @@ select:focus,.num-in:focus{border-color:var(--accent);outline:none}
   animation:sheetUp .3s var(--ease);box-shadow:0 -12px 40px rgba(10,14,25,.25)}
 @keyframes sheetUp{from{transform:translateY(60px);opacity:.4}}
 .sheet-grab{width:44px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 12px}
-.sheet h3{font-family:var(--disp);font-weight:700;font-size:18px;margin-bottom:12px}
+.sheet-close{position:absolute;top:10px;right:12px;width:34px;height:34px;z-index:2}
+.sheet h3{font-family:var(--disp);font-weight:700;font-size:18px;margin-bottom:12px;padding-right:38px}
+#sheetHost #secAdjust h4{padding-right:38px}
 .sheet-list{display:flex;flex-direction:column;gap:4px}
 .sheet-item{display:flex;align-items:center;gap:13px;padding:13px 12px;border-radius:12px;font-weight:600;
   font-size:15px;transition:background .13s;text-align:left;width:100%}
@@ -574,6 +589,10 @@ body:not(.has-doc) #toasts{bottom:22px}
   .sheet .order-row .btn{min-width:0}
   .sheet .ctl-row label{min-width:62px}
   .sheet select,.sheet input{max-width:100%;min-width:0}
+  .flt-grid{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:2px 2px 6px;-webkit-overflow-scrolling:touch;
+    touch-action:pan-x;scrollbar-width:none;cursor:grab}
+  .flt-grid::-webkit-scrollbar{display:none}
+  .flt-btn{flex:0 0 auto;width:70px;padding:4px}
   :root:not([data-theme="dark"]) .btn-sec:not(.danger),
   :root:not([data-theme="dark"]) .btn-ghost,
   :root:not([data-theme="dark"]) .icon-btn:not(.on),
@@ -585,6 +604,8 @@ body:not(.has-doc) #toasts{bottom:22px}
   :root:not([data-theme="dark"]) .chip:not(.on),
   :root:not([data-theme="dark"]) .preset:not(.on),
   :root:not([data-theme="dark"]) .seg-mini button,
+  :root:not([data-theme="dark"]) .adj-tabs button,
+  :root:not([data-theme="dark"]) .flt-btn:not(.on),
   :root:not([data-theme="dark"]) .opt-card:not(.on) b,
   :root:not([data-theme="dark"]) .opt-card:not(.on) span,
   :root:not([data-theme="dark"]) .opt-card:not(.on) svg{color:#000}
