@@ -20,20 +20,11 @@
     <div><div class="brand-name" style="color:var(--accent)">Rkrid</div><div class="brand-tag">Local PDF &amp; Image Studio</div></div>
   </div>
   <div class="top-mid">
-    <button class="icon-btn" id="btnUndo" aria-label="Undo" disabled=""></button>
-    <button class="icon-btn" id="btnRedo" aria-label="Redo" disabled=""></button>
-    <div class="seg" role="group" aria-label="View">
-      <button id="viewGrid" class="on" aria-label="Grid view"></button>
-      <button id="viewList" aria-label="List view"></button>
-    </div>
-    <div class="seg" role="group" aria-label="Zoom" id="zoomControls">
-      <button id="zoomOut" aria-label="Zoom Out" disabled=""></button>
-      <button id="zoomIn" aria-label="Zoom In" disabled=""></button>
-    </div>
+    <button class="btn btn-sec btn-sm" id="btnAdd"></button>
+    <button class="icon-btn" id="btnViewToggle" aria-label="Switch to list view" title="Switch to list view"></button>
   </div>
   <div class="top-right">
     <button class="icon-btn" id="btnThemeToggle" aria-label="Toggle Theme" title="Toggle Dark/Light Mode"></button>
-    <button class="btn btn-sec btn-sm" id="btnAdd"></button>
     <button class="btn btn-primary btn-sm" id="btnExport"></button>
   </div>
 </header>
@@ -46,7 +37,6 @@
     <p class="lede">Rkrid turns PDFs, photos and scans into one clean, ordered document. Reorder pages, crop, enhance, add text, erase what you don't want — then export as PDF or ZIP.</p>
     <div class="cta-row">
       <button class="btn btn-primary" id="btnImportMain"></button>
-      <button class="btn btn-sec" id="btnSample"></button>
     </div>
     <div class="fmt-row" aria-label="Supported formats">
       <span class="fmt">PDF</span><span class="fmt">JPG</span><span class="fmt">PNG</span><span class="fmt">WEBP</span>
@@ -81,7 +71,8 @@
     <h2>Your document</h2>
     <span id="docMeta" class="mono"></span>
     <span class="spacer"></span>
-    <label class="selall"><span class="pcheck"><input type="checkbox" id="selAll" /><span class="box"></span></span>Select all</label>
+    <button type="button" class="btn btn-sec btn-sm" id="btnSelImages" hidden="">Select images</button>
+    <label class="selall"><span class="pcheck"><input type="checkbox" id="selAll" checked="" /><span class="box"></span></span>Select all</label>
   </div>
   <p class="ws-tip"><span class="desk-only">Drag cards (or the ⠿ handle) to reorder · drop a file onto a page to replace it · </span>Long-press a card on touch to drag.</p>
   <div id="pageArea" class="grid" role="list" aria-label="Document pages"></div>
@@ -89,11 +80,9 @@
 
 <!-- ================= BULK BAR ================= -->
 <div id="bulkBar" hidden="">
-  <span class="bb-count" id="bulkCount">0 selected</span>
-  <button class="bb-btn" id="bulkExport"></button>
-  <button class="bb-btn" id="bulkLeft" aria-label="Move selected left"></button>
-  <button class="bb-btn" id="bulkRight" aria-label="Move selected right"></button>
+  <button class="bb-btn primary" id="bulkSavePdf"></button>
   <button class="bb-btn danger" id="bulkRemove"></button>
+  <span class="bb-count" id="bulkCount">0 selected</span>
   <button class="bb-btn" id="bulkClear" aria-label="Clear selection"></button>
 </div>
 
@@ -110,14 +99,12 @@
 <!-- ================= EDITOR ================= -->
 <section id="editor" hidden="" aria-label="Page editor">
   <div class="ed-top">
-    <button class="icon-btn" id="edBack" aria-label="Back to all pages"></button>
+    <button class="icon-btn" id="edBack" aria-label="Back to all pages" title="Back to all pages"></button>
     <div class="ed-title"><b id="edTitle">Page</b><span id="edSub"></span></div>
     <div class="ed-nav">
       <button class="icon-btn" id="edPrev" aria-label="Previous page"></button>
       <button class="icon-btn" id="edNext" aria-label="Next page"></button>
     </div>
-    <button class="icon-btn" id="edUndo" aria-label="Undo"></button>
-    <button class="icon-btn" id="edRedo" aria-label="Redo"></button>
     <button class="btn btn-primary btn-sm" id="edDone"></button>
   </div>
   <div class="ed-chips" id="edChips"></div>
@@ -132,14 +119,6 @@
       </div>
     </div>
     <aside class="ed-panel" id="edPanel">
-      <div class="p-sec" id="secOrder">
-        <h4>Page order</h4>
-        <div class="order-row">
-          <button class="btn btn-sec btn-sm" id="ordLeft"></button>
-          <span class="pos" id="ordPos">1 / 1</span>
-          <button class="btn btn-sec btn-sm" id="ordRight"></button>
-        </div>
-      </div>
       <div class="p-sec" id="secTools">
         <h4>Tools</h4>
         <div class="tool-grid">
@@ -148,16 +127,13 @@
           <button class="tool-btn" id="toolErase" data-tool="erase"></button>
           <button class="tool-btn" id="toolPgNum" data-tool="pgnum"></button>
         </div>
-        <div class="order-row" style="margin-top:10px">
-          <button class="btn btn-sec btn-sm" id="btnEdReplace" style="flex:1"></button>
-        </div>
-        <div class="order-row" style="margin-top:7px">
-          <button class="btn btn-sec btn-sm" id="btnEdDup" style="flex:1"></button>
-          <button class="btn btn-sec btn-sm danger" id="btnEdRemove" style="flex:1;color:var(--danger)"></button>
+        <div class="order-row ed-page-acts" style="margin-top:10px">
+          <button class="btn btn-sec btn-sm" id="btnEdReplace" title="Replace page"></button>
+          <button class="btn btn-sec btn-sm" id="btnEdDup" title="Duplicate page"></button>
+          <button class="btn btn-sec btn-sm danger" id="btnEdRemove" style="color:var(--danger)" title="Remove page"></button>
         </div>
       </div>
-      <div class="p-sec" id="secAdjust"></div>
-      <div class="p-sec" id="secCrop" hidden="">
+      <div class="p-sec tool-opt" id="secCrop" hidden="">
         <h4>Crop</h4>
         <div class="presets" id="cropPresets"></div>
         <div class="order-row" style="margin-bottom:8px">
@@ -170,11 +146,15 @@
           <button class="btn btn-ghost btn-sm" id="cropReset">Reset</button>
         </div>
       </div>
-      <div class="p-sec" id="secText" hidden="">
+      <div class="p-sec tool-opt" id="secText" hidden="">
         <h4>Text</h4>
         <div id="textContent"></div>
       </div>
-      <div class="p-sec" id="secPgNum" hidden="">
+      <div class="p-sec tool-opt" id="secErase" hidden="">
+        <h4>Erase</h4>
+        <div id="eraseContent"></div>
+      </div>
+      <div class="p-sec tool-opt" id="secPgNum" hidden="">
         <h4>Page Numbers</h4>
         <div class="ctl-row">
           <label>Mode</label>
@@ -239,12 +219,10 @@
         </div>
         <p class="panel-hint" style="margin-top:10px;font-size:12px;color:var(--ink3);line-height:1.4">Added as text boxes. You can edit them later using the Text tool.</p>
       </div>
-      <div class="p-sec" id="secErase" hidden="">
-        <h4>Erase</h4>
-        <div id="eraseContent"></div>
-      </div>
+      <div class="p-sec" id="secAdjust"></div>
     </aside>
   </div>
+  <div id="mobToolBar" hidden=""></div>
 </section>
 
 <!-- ================= EXPORT MODAL ================= -->
