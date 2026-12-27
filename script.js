@@ -674,22 +674,17 @@ let edZoom=1, edPanX=0, edPanY=0;
 const textBoxEls=new Map();
 
 function applyStageTransform(animate=false){
-  const stageEl=$('#edStage'), wrapEl=$('#canvasWrap'), pill=$('#edZoomPill');
+  const stageEl=$('#edStage'), wrapEl=$('#canvasWrap');
   if(!stageEl||!wrapEl) return;
   edZoom=clamp(edZoom,1,4);
-  if(edZoom<=1.01){ edZoom=1; edPanX=0; edPanY=0; }
+  if(edZoom<=1.02){ edZoom=1; edPanX=0; edPanY=0; }
   else {
     const sw=Math.max(80,stageEl.clientWidth-28), sh=Math.max(80,stageEl.clientHeight-28);
-    const maxX=Math.max(0,(dispW*edZoom-sw)/2+16), maxY=Math.max(0,(dispH*edZoom-sh)/2+16);
+    const maxX=Math.max(0,(dispW*edZoom-sw)/2+12), maxY=Math.max(0,(dispH*edZoom-sh)/2+12);
     edPanX=clamp(edPanX,-maxX,maxX); edPanY=clamp(edPanY,-maxY,maxY);
   }
   wrapEl.style.transition=animate?'transform .18s var(--ease)':'none';
   wrapEl.style.transform=(edZoom===1&&!edPanX&&!edPanY)?'':`translate3d(${edPanX}px, ${edPanY}px, 0) scale(${edZoom})`;
-  stageEl.classList.toggle('is-zoomed',edZoom>1.01);
-  if(pill){
-    pill.hidden=edZoom<=1.01;
-    if(!pill.hidden) pill.textContent=`${Math.round(edZoom*100)}% ✕`;
-  }
 }
 function resetStageZoom(animate=false){ edZoom=1; edPanX=0; edPanY=0; applyStageTransform(animate); }
 
@@ -1824,114 +1819,87 @@ function wireStatic(){
   };
   $('#edPrev').addEventListener('click',()=>goEditorPage(-1));
   $('#edNext').addEventListener('click',()=>goEditorPage(1));
-  /* page preview: two-finger pinch zoom, wheel zoom, pan when zoomed, mobile swipe left/right */
+  /* mobile two-finger pinch zoom (in/out) + pan when zoomed + left/right page swipe at 1x */
   const stageEl=$('#edStage'), wrapEl=$('#canvasWrap');
-  const zoomPill=document.createElement('button');
-  zoomPill.type='button'; zoomPill.id='edZoomPill'; zoomPill.className='ed-zoom-pill';
-  zoomPill.hidden=true; zoomPill.title='Reset zoom'; zoomPill.setAttribute('aria-label','Reset zoom');
-  stageEl.appendChild(zoomPill);
-  zoomPill.addEventListener('click',e=>{ e.stopPropagation(); resetStageZoom(true); });
-
-  const stagePts=new Map();
-  let swPid=null, swX=0, swY=0, panPid=null, panSX=0, panSY=0, panX0=0, panY0=0;
-  let pinch=null, pinchUsed=false, lastTap=null;
-  const resetSwipe=()=>{ swPid=null; applyStageTransform(true); };
-  const zoomAt=(targetZoom, clientX, clientY, animate=false)=>{
-    const sr=stageEl.getBoundingClientRect();
-    const mx=clientX-(sr.left+sr.width/2), my=clientY-(sr.top+sr.height/2);
-    const z0=edZoom, nz=clamp(targetZoom,1,4), ratio=nz/z0;
-    edPanX=mx-(mx-edPanX)*ratio; edPanY=my-(my-edPanY)*ratio; edZoom=nz;
-    applyStageTransform(animate);
+  let swPid=null, swX=0, swY=0, pinch=null, tPan=null;
+  const resetSwipe=()=>{ swPid=null; if(edZoom<=1.01&&!pinch) applyStageTransform(true); };
+  const touchPair=touches=>{
+    const a=touches[0], b=touches[1], sr=stageEl.getBoundingClientRect();
+    return {
+      dist:Math.max(10,Math.hypot(b.clientX-a.clientX,b.clientY-a.clientY)),
+      mx:(a.clientX+b.clientX)/2-(sr.left+sr.width/2),
+      my:(a.clientY+b.clientY)/2-(sr.top+sr.height/2)
+    };
   };
-  stageEl.addEventListener('pointerdown',e=>{
-    if($('#editor').hidden||e.target.closest('button,input,select,textarea')) return;
-    if(e.pointerType!=='mouse'||e.button===0) stagePts.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(stagePts.size===2){
-      swPid=null; panPid=null; pinchUsed=true;
+  stageEl.addEventListener('touchstart',e=>{
+    if(!isMobile()||$('#editor').hidden) return;
+    if(e.touches.length===2){
+      e.preventDefault();
+      swPid=null; tPan=null;
       if(eraseStroke&&eraseStroke.points.length<=3){ eraseStroke=null; paintActiveErase(); }
-      const [a,b]=[...stagePts.values()], sr=stageEl.getBoundingClientRect();
-      pinch={
-        dist:Math.max(8,Math.hypot(b.x-a.x,b.y-a.y)),
-        zoom0:edZoom, panX0:edPanX, panY0:edPanY,
-        mx0:(a.x+b.x)/2-(sr.left+sr.width/2), my0:(a.y+b.y)/2-(sr.top+sr.height/2)
-      };
-      return;
+      pinch={...touchPair(e.touches), zoom0:edZoom, panX0:edPanX, panY0:edPanY};
+    } else if(e.touches.length===1&&edZoom>1.01){
+      if(e.target.closest('button,input,select,textarea,.tbox,.cp,#cropOverlay')) return;
+      if(state.tool==='erase'&&e.target.closest('#layer')) return;
+      e.preventDefault();
+      tPan={sx:e.touches[0].clientX, sy:e.touches[0].clientY, x0:edPanX, y0:edPanY};
     }
-    if(stagePts.size===1){
-      pinchUsed=false;
-      const onInteractive=e.target.closest('.tbox,.cp,#cropOverlay')||(state.tool==='erase'&&e.target.closest('#layer'));
-      if(onInteractive) return;
-      if(edZoom>1.01){
-        panPid=e.pointerId; panSX=e.clientX; panSY=e.clientY; panX0=edPanX; panY0=edPanY;
-      } else if(isMobile()&&(!state.tool||state.tool==='pgnum')){
-        swPid=e.pointerId; swX=e.clientX; swY=e.clientY;
-      } else {
-        panPid=e.pointerId; panSX=e.clientX; panSY=e.clientY; panX0=edPanX; panY0=edPanY;
-      }
-    }
-  });
-  window.addEventListener('pointermove',e=>{
-    if(stagePts.has(e.pointerId)) stagePts.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(pinch&&stagePts.size>=2){
-      const [a,b]=[...stagePts.values()], sr=stageEl.getBoundingClientRect();
-      const dist=Math.max(8,Math.hypot(b.x-a.x,b.y-a.y));
-      const mx=(a.x+b.x)/2-(sr.left+sr.width/2), my=(a.y+b.y)/2-(sr.top+sr.height/2);
-      const nz=clamp(pinch.zoom0*(dist/pinch.dist),1,4), ratio=nz/pinch.zoom0;
-      edPanX=mx-(pinch.mx0-pinch.panX0)*ratio;
-      edPanY=my-(pinch.my0-pinch.panY0)*ratio;
+  },{passive:false});
+  stageEl.addEventListener('touchmove',e=>{
+    if(!isMobile()||$('#editor').hidden) return;
+    if(e.touches.length===2){
+      e.preventDefault();
+      swPid=null; tPan=null;
+      if(!pinch) pinch={...touchPair(e.touches), zoom0:edZoom, panX0:edPanX, panY0:edPanY};
+      const cur=touchPair(e.touches);
+      const nz=clamp(pinch.zoom0*(cur.dist/pinch.dist),1,4), ratio=nz/pinch.zoom0;
+      edPanX=cur.mx-(pinch.mx-pinch.panX0)*ratio;
+      edPanY=cur.my-(pinch.my-pinch.panY0)*ratio;
       edZoom=nz;
       applyStageTransform(false);
-      return;
-    }
-    if(e.pointerId===panPid&&edZoom>1.01){
-      edPanX=panX0+(e.clientX-panSX);
-      edPanY=panY0+(e.clientY-panSY);
+    } else if(e.touches.length===1&&tPan&&edZoom>1.01){
+      e.preventDefault();
+      edPanX=tPan.x0+(e.touches[0].clientX-tPan.sx);
+      edPanY=tPan.y0+(e.touches[0].clientY-tPan.sy);
       applyStageTransform(false);
-      return;
     }
-    if(e.pointerId!==swPid) return;
+  },{passive:false});
+  const endTouch=e=>{
+    if(e.touches.length<2&&pinch){
+      pinch=null;
+      if(edZoom<=1.02) resetStageZoom(true);
+    }
+    if(e.touches.length===0) tPan=null;
+    else if(e.touches.length===1&&edZoom>1.01&&!e.target.closest('.tbox,.cp,#cropOverlay')){
+      tPan={sx:e.touches[0].clientX, sy:e.touches[0].clientY, x0:edPanX, y0:edPanY};
+    }
+  };
+  stageEl.addEventListener('touchend',endTouch);
+  stageEl.addEventListener('touchcancel',endTouch);
+
+  stageEl.addEventListener('pointerdown',e=>{
+    if(!isMobile()||$('#editor').hidden||pinch||edZoom>1.01||(state.tool&&state.tool!=='pgnum')) return;
+    if(e.target.closest('button,input,select,textarea,.tbox,.cp,#cropOverlay')) return;
+    swPid=e.pointerId; swX=e.clientX; swY=e.clientY;
+  });
+  window.addEventListener('pointermove',e=>{
+    if(e.pointerId!==swPid||pinch||edZoom>1.01) return;
     const dx=e.clientX-swX, dy=e.clientY-swY;
     if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.2){
       wrapEl.style.transition='none';
       wrapEl.style.transform=`translateX(${clamp(dx*0.35,-80,80)}px)`;
     }
   });
-  const endStagePtr=e=>{
-    stagePts.delete(e.pointerId);
-    if(pinch&&stagePts.size<2){
-      pinch=null;
-      if(edZoom<=1.03) resetStageZoom(true);
-    }
-    const maybeDoubleTap=(sx,sy)=>{
-      if(e.type!=='pointerup'||pinchUsed||$('#editor').hidden) return;
-      if(state.tool&&state.tool!=='pgnum') return;
-      if(e.target.closest('button,input,select,textarea,.tbox,.cp,#cropOverlay')) return;
-      if(Math.hypot(e.clientX-sx,e.clientY-sy)>8) return;
-      const now=Date.now();
-      if(lastTap&&now-lastTap.t<280&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<24){
-        lastTap=null;
-        if(edZoom>1.05) resetStageZoom(true); else zoomAt(2.2,e.clientX,e.clientY,true);
-      } else lastTap={t:now,x:e.clientX,y:e.clientY};
-    };
-    if(e.pointerId===panPid){
-      const sx=panSX, sy=panSY; panPid=null; maybeDoubleTap(sx,sy);
-    }
-    if(e.pointerId===swPid){
-      const dx=e.clientX-swX, dy=e.clientY-swY, sx=swX, sy=swY;
-      resetSwipe();
-      if(e.type==='pointerup'&&Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.25){
-        goEditorPage(dx<0?1:-1);
-      } else maybeDoubleTap(sx,sy);
+  const endSwipe=e=>{
+    if(e.pointerId!==swPid) return;
+    const dx=e.clientX-swX, dy=e.clientY-swY;
+    resetSwipe();
+    if(!pinch&&edZoom<=1.01&&e.type==='pointerup'&&Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.25){
+      goEditorPage(dx<0?1:-1);
     }
   };
-  window.addEventListener('pointerup',endStagePtr);
-  window.addEventListener('pointercancel',endStagePtr);
-  stageEl.addEventListener('wheel',e=>{
-    if($('#editor').hidden) return;
-    e.preventDefault();
-    const factor=Math.exp(-e.deltaY*(e.ctrlKey?0.01:0.0022));
-    zoomAt(edZoom*factor,e.clientX,e.clientY,false);
-  },{passive:false});
+  window.addEventListener('pointerup',endSwipe);
+  window.addEventListener('pointercancel',endSwipe);
   $('#btnEdReplace').addEventListener('click',()=>pageAction(state.editingId,'replace'));
   $('#btnEdDup').addEventListener('click',()=>duplicatePage(state.editingId));
   $('#btnEdRemove').addEventListener('click',()=>removePages([state.editingId]));

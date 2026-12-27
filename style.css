@@ -286,12 +286,7 @@ body:not(.has-doc) #bulkBar{bottom:18px}
 .rail-item canvas{max-width:100%;max-height:100%}
 .rail-item i{position:absolute;left:4px;bottom:3px;font-style:normal;font-family:var(--mono);font-size:9.5px;
   background:rgba(23,27,38,.75);color:#fff;padding:1px 5px;border-radius:5px}
-.ed-stage{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;min-height:0;padding:18px;touch-action:none}
-.ed-stage.is-zoomed{cursor:grab}
-.ed-stage.is-zoomed:active{cursor:grabbing}
-.ed-zoom-pill{position:absolute;top:12px;right:12px;z-index:25;height:32px;padding:0 11px;border-radius:999px;
-  background:rgba(23,27,38,.82);color:#fff;font-family:var(--mono);font-size:12px;font-weight:600;
-  box-shadow:var(--sh-2);backdrop-filter:blur(6px)}
+.ed-stage{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;min-height:0;padding:18px;touch-action:pan-y}
 #canvasWrap{position:relative;box-shadow:0 10px 40px rgba(15,20,35,.22);border-radius:3px;background:#fff;line-height:0}
 #mainCanvas{border-radius:3px;max-width:none}
 #layer{position:absolute;inset:0;overflow:hidden;line-height:1;touch-action:none}
@@ -553,7 +548,7 @@ body:not(.has-doc) #toasts{bottom:22px}
   .ed-top{padding:6px 10px;gap:5px;min-height:50px;flex-wrap:nowrap}
   .ed-top .icon-btn{width:34px;height:34px}
   .ed-top .btn-sm{height:34px;padding:0 10px;font-size:13px}
-  #edStage{grid-row:1;padding:14px}
+  #edStage{grid-row:1;padding:14px;touch-action:none}
   .ed-rail{grid-row:2;display:flex;flex-direction:row;align-items:center;gap:6px;padding:6px 8px;
     overflow-x:auto;overflow-y:hidden;background:var(--panel);border-right:0;border-top:1px solid var(--line)}
   .rail-item{width:calc((100% - 30px) / 6);min-width:44px;border-radius:6px}
