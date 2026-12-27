@@ -7,7 +7,7 @@ const pad2=n=>String(n+1).padStart(2,'0'), pad3=n=>String(n+1).padStart(3,'0');
 const uid=()=> 'p'+Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-3);
 const tick=()=>new Promise(r=>setTimeout(r,0));
 const fmtBytes=b=> b<1024?b+' B' : b<1048576?(b/1024).toFixed(1)+' KB' : (b/1048576).toFixed(2)+' MB';
-const isMobile=()=>innerWidth<761, isNarrow=()=>innerWidth<1100;
+const isMobile=()=>innerWidth<761;
 const ICONS={
 upload:'<path d="M12 16V4"/><path d="m6 9 6-6 6 6"/><path d="M4 20h16"/>',
 download:'<path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/>',
@@ -243,9 +243,12 @@ async function decodeImage(file){
   try{ const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});
     return {img:bmp,w:bmp.width||1024,h:bmp.height||1024}; }catch(e){}
   try{ const url=URL.createObjectURL(file), img=new Image();
-    await new Promise((res,rej)=>{ img.onload=res; img.onerror=rej; img.src=url; });
-    await img.decode?.().catch(()=>{});
-    return {img,w:img.naturalWidth||1024,h:img.naturalHeight||1024}; }catch(e){}
+    try{
+      await new Promise((res,rej)=>{ img.onload=res; img.onerror=rej; img.src=url; });
+      await img.decode?.().catch(()=>{});
+      return {img,w:img.naturalWidth||1024,h:img.naturalHeight||1024};
+    }finally{ URL.revokeObjectURL(url); }
+  }catch(e){}
   throw new Error(ext==='heic'||ext==='heif'
     ? 'HEIC/HEIF isn\'t supported by this browser — please convert it to JPG or PNG first.'
     : ext==='tif'||ext==='tiff' ? 'This browser can\'t decode TIFF. Please convert it to JPG or PNG.'
@@ -318,14 +321,14 @@ function cardEl(p,i){
   el.style.animationDelay=Math.min(i*22,330)+'ms';
   el.setAttribute('aria-label',`Page ${i+1}: ${p.fileName}`);
   const badge=p.ptype==='pdf'?'<span class="badge acc pc-badge">PDF</span>':p.ptype==='blank'?'<span class="badge amb pc-badge">BLANK</span>':'<span class="badge pc-badge">IMG</span>';
-  el.innerHTML=`
-    <div class="pc-top">
-      <label class="pcheck"><input type="checkbox" aria-label="Select page ${i+1}" ${state.selection.has(p.id)?'checked':''}><span class="box">${ic('check')}</span></label>
-      <div class="pc-names"><span class="pc-num">${pad2(i)}</span></div>
-      <button class="icon-btn pa-more" data-act="menu" aria-label="Page actions" style="width:34px;height:34px">${ic('dots')}</button>
-    </div>
-    <div class="pc-thumb"><div class="thumb-box" data-id="${p.id}">${badge}</div></div>
-    <div class="pc-actions">
+  const isList=state.view==='list';
+  const actHtml=isList?`
+      <button class="pa-btn mv" data-act="up" title="Move up" aria-label="Move up" ${i===0?'disabled':''}>${ic('arrowU')}</button>
+      <button class="pa-btn mv" data-act="down" title="Move down" aria-label="Move down" ${i===state.pages.length-1?'disabled':''}>${ic('arrowD')}</button>
+      <button class="pa-btn" data-act="edit" title="Edit" aria-label="Edit">${ic('pencil')}</button>
+      <button class="pa-btn" data-act="replace" title="Replace" aria-label="Replace">${ic('replace')}</button>
+      <button class="pa-btn danger" data-act="remove" title="Remove" aria-label="Remove">${ic('trash')}</button>
+      <button class="pa-grip" data-drag aria-label="Drag to reorder">${ic('grip')}</button>`:`
       <button class="pa-btn" data-act="rotL" title="Rotate left" aria-label="Rotate left">${ic('rotL')}</button>
       <button class="pa-btn" data-act="rotR" title="Rotate right" aria-label="Rotate right">${ic('rotR')}</button>
       <button class="pa-btn" data-act="edit" title="Edit" aria-label="Edit">${ic('pencil')}</button>
@@ -333,11 +336,18 @@ function cardEl(p,i){
       <button class="pa-btn danger" data-act="remove" title="Remove" aria-label="Remove">${ic('trash')}</button>
       <button class="pa-btn mv" data-act="left" title="Move left" aria-label="Move left">${ic('chevL')}</button>
       <button class="pa-btn mv" data-act="right" title="Move right" aria-label="Move right">${ic('chevR')}</button>
-      <button class="pa-grip" data-drag aria-label="Drag to reorder">${ic('grip')}</button>
-    </div>`;
+      <button class="pa-grip" data-drag aria-label="Drag to reorder">${ic('grip')}</button>`;
+  el.innerHTML=`
+    <div class="pc-top">
+      <label class="pcheck"><input type="checkbox" aria-label="Select page ${i+1}" ${state.selection.has(p.id)?'checked':''}><span class="box">${ic('check')}</span></label>
+      <div class="pc-names"><span class="pc-num">${pad2(i)}</span></div>
+      <button class="icon-btn pa-more" data-act="menu" aria-label="Page actions" style="width:34px;height:34px">${ic('dots')}</button>
+    </div>
+    <div class="pc-thumb"><div class="thumb-box" data-id="${p.id}">${badge}</div></div>
+    <div class="pc-actions">${actHtml}</div>`;
   el.querySelector('input[type=checkbox]').addEventListener('change',e=>{ e.stopPropagation(); toggleSelect(p.id,e.target.checked); });
   el.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); pageAction(p.id,b.dataset.act,b); }));
-  el.addEventListener('click',e=>{ if(e.target.closest('button,label,input')) return; toggleSelect(p.id); });
+  el.addEventListener('click',e=>{ if(e.target.closest('button,label,input')) return; if(el._draggedAt&&Date.now()-el._draggedAt<300) return; toggleSelect(p.id); });
   el.addEventListener('dblclick',e=>{ if(!e.target.closest('button,input')) openEditor(p.id); });
   el.addEventListener('keydown',e=>{ if(e.key==='Enter') openEditor(p.id); if(e.key===' '){e.preventDefault();toggleSelect(p.id);} });
   el.addEventListener('contextmenu',e=>{ if(e.target.closest('.pcard')) e.preventDefault(); });
@@ -349,22 +359,23 @@ function pageAction(id,act,anchor){
   if(act==='edit') openEditor(id);
   else if(act==='replace'){ replaceTargetId=id; $('#fileReplace').click(); }
   else if(act==='remove') removePages([id]);
-  else if(act==='left') movePage(id,-1);
-  else if(act==='right') movePage(id,1);
+  else if(act==='left'||act==='up') movePage(id,-1);
+  else if(act==='right'||act==='down') movePage(id,1);
   else if(act==='rotL') rotatePage(id,-90);
   else if(act==='rotR') rotatePage(id,90);
   else if(act==='duplicate') duplicatePage(id);
   else if(act==='menu') openPageMenu(id,anchor);
 }
 function openPageMenu(id,anchor){
+  const isList=state.view==='list';
   const items=[
     {label:'Edit',icon:'pencil',fn:()=>openEditor(id)},
     {label:'Rotate left',icon:'rotL',fn:()=>rotatePage(id,-90)},
     {label:'Rotate right',icon:'rotR',fn:()=>rotatePage(id,90)},
     {label:'Replace',icon:'replace',fn:()=>pageAction(id,'replace')},
     {label:'Duplicate',icon:'pages',fn:()=>duplicatePage(id)},
-    {label:'Move left',icon:'arrowL',fn:()=>movePage(id,-1)},
-    {label:'Move right',icon:'arrowR',fn:()=>movePage(id,1)},
+    isList?{label:'Move up',icon:'arrowU',fn:()=>movePage(id,-1)}:{label:'Move left',icon:'arrowL',fn:()=>movePage(id,-1)},
+    isList?{label:'Move down',icon:'arrowD',fn:()=>movePage(id,1)}:{label:'Move right',icon:'arrowR',fn:()=>movePage(id,1)},
     {label:'Remove',icon:'trash',fn:()=>removePages([id]),danger:true}];
   if(isMobile()) openSheet({title:pageLabel(id),body:sheetList(items)});
   else openPopover(anchor,items);
@@ -394,28 +405,35 @@ function updateSelectionUI(){
 /* ---- page operations ---- */
 function removePages(ids){
   if(!ids.length) return;
-  pushHistory();
+  const oldIdx=state.editingId?idxOf(state.editingId):-1;
   state.pages=state.pages.filter(p=>!ids.includes(p.id));
   ids.forEach(id=>state.selection.delete(id));
-  pushHistory(); hist.i--; if(hist.i>0){} hist.i=Math.min(hist.i,hist.stack.length-1);
+  pushHistory();
+  if(state.editingId&&!state.pages.some(p=>p.id===state.editingId)){
+    if(state.pages.length){
+      state.editingId=state.pages[Math.min(Math.max(0,oldIdx),state.pages.length-1)].id;
+      setTool(''); selectedTextId=null; refreshEditor(); renderRail();
+    } else closeEditor(true);
+  }
   renderWorkspace();
   toast(`Removed ${ids.length} page${ids.length>1?'s':''}`,'info',{label:'Undo',fn:undo});
 }
 function movePage(id,dir){ const i=idxOf(id), j=i+dir; if(i<0||j<0||j>=state.pages.length) return;
-  pushHistory(); const [p]=state.pages.splice(i,1); state.pages.splice(j,0,p);
-  renderWorkspace(); if(state.editingId===id) updateEditorChrome(); }
-function duplicatePage(id){ const i=idxOf(id); if(i<0) return; pushHistory();
+  const [p]=state.pages.splice(i,1); state.pages.splice(j,0,p);
+  pushHistory(); renderWorkspace(); if(state.editingId===id) updateEditorChrome(); }
+function duplicatePage(id){ const i=idxOf(id); if(i<0) return;
   const p=state.pages[i], c=JSON.parse(JSON.stringify(p)); c.id=uid(); c.v=0;
   state.pages.splice(i+1,0,c); if(state.selection.has(id)) state.selection.add(c.id); pushHistory(); renderWorkspace(); toast('Page duplicated','ok'); }
 function reorderPage(dragId,targetId,before){
   const from=idxOf(dragId), t=idxOf(targetId); if(from<0||t<0||dragId===targetId) return;
-  pushHistory(); const [p]=state.pages.splice(from,1);
-  let to=idxOf(targetId)+(before?0:1); state.pages.splice(to,0,p);
-  renderWorkspace();
+  const [p]=state.pages.splice(from,1);
+  const to=idxOf(targetId)+(before?0:1);
+  if(to===from){ state.pages.splice(from,0,p); return; }
+  state.pages.splice(to,0,p);
+  pushHistory(); renderWorkspace();
 }
 function rotatePage(id, angle){
   const p=state.pages.find(x=>x.id===id); if(!p) return;
-  pushHistory();
   p.rot = ((p.rot||0) + angle + 360) % 360;
   if(Math.abs(angle)===90 || Math.abs(angle)===270){
     const t=p.w; p.w=p.h; p.h=t;
@@ -424,7 +442,7 @@ function rotatePage(id, angle){
     p.crop = null; p.texts = []; p.erasures = [];
     toast('Crop and edits were reset due to rotation');
   }
-  markDirty([p]);
+  pushHistory(); markDirty([p]);
   if(state.editingId===id) refreshEditor();
 }
 
@@ -432,43 +450,80 @@ function rotatePage(id, angle){
 let drag=null;
 function bindCardDrag(el,p){
   const grip=el.querySelector('[data-drag]');
-  grip.addEventListener('pointerdown',e=>{ e.preventDefault(); startCardDrag(e,el,p,false); });
+  el.addEventListener('dragstart',e=>e.preventDefault());
+  grip.addEventListener('pointerdown',e=>{ if(e.button!==0&&e.pointerType==='mouse') return; e.preventDefault(); startCardDrag(e,el,p); });
   let timer=null,sx=0,sy=0;
   el.addEventListener('pointerdown',e=>{
-    if(e.pointerType==='mouse') return;
     if(e.target.closest('button,input,label,a')) return;
+    if(e.pointerType==='mouse'){
+      if(e.button!==0) return;
+      sx=e.clientX; sy=e.clientY;
+      const pid=e.pointerId;
+      const onMove=mv=>{
+        if(mv.pointerId!==pid) return;
+        if(Math.hypot(mv.clientX-sx,mv.clientY-sy)>6){
+          cleanup(); el._draggedAt=Date.now();
+          startCardDrag(mv,el,p,sx,sy);
+        }
+      };
+      const cleanup=()=>{
+        window.removeEventListener('pointermove',onMove);
+        window.removeEventListener('pointerup',cleanup);
+        window.removeEventListener('pointercancel',cleanup);
+      };
+      window.addEventListener('pointermove',onMove);
+      window.addEventListener('pointerup',cleanup);
+      window.addEventListener('pointercancel',cleanup);
+      return;
+    }
     sx=e.clientX; sy=e.clientY;
-    timer=setTimeout(()=>{ timer=null; startCardDrag(e,el,p,true); },330);
+    timer=setTimeout(()=>{ timer=null; startCardDrag(e,el,p); },330);
   });
   el.addEventListener('pointermove',e=>{ if(timer&&(Math.abs(e.clientX-sx)>9||Math.abs(e.clientY-sy)>9)){clearTimeout(timer);timer=null;} });
   ['pointerup','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>{ if(timer){clearTimeout(timer);timer=null;} }));
 }
-function startCardDrag(e,el,p,longPress){
+function startCardDrag(e,el,p,startX,startY){
   if(drag) return;
   const r=el.getBoundingClientRect();
+  const ax=startX??e.clientX, ay=startY??e.clientY;
   const ghost=el.cloneNode(true); ghost.id='dragGhost';
   ghost.style.width=r.width+'px'; document.body.appendChild(ghost);
-  drag={id:p.id,ghost,el,ox:e.clientX-r.left,oy:e.clientY-r.top,target:null,before:true};
+  drag={id:p.id,pid:e.pointerId,ghost,el,ox:ax-r.left,oy:ay-r.top,target:null,before:true};
   el.classList.add('dragging'); document.body.classList.add('is-dragging');
-  document.body.style.overflow='hidden';
   const prevent=ev=>ev.preventDefault();
   document.addEventListener('touchmove',prevent,{passive:false});
+  const fromIdx=idxOf(p.id);
   const move=ev=>{
+    if(ev.pointerId!==drag.pid) return;
     ghost.style.left=(ev.clientX-drag.ox)+'px'; ghost.style.top=(ev.clientY-drag.oy)+'px';
     if(ev.clientY<90) window.scrollBy(0,-16); else if(innerHeight-ev.clientY<90) window.scrollBy(0,16);
     ghost.style.display='none'; const under=document.elementFromPoint(ev.clientX,ev.clientY);
     ghost.style.display='';
-    const card=under?.closest?.('.pcard');
+    let card=under?.closest?.('.pcard');
+    if(!card&&state.view==='list'){
+      const cards=$$('#pageArea .pcard');
+      const first=cards[0]?.getBoundingClientRect(), last=cards[cards.length-1]?.getBoundingClientRect();
+      if(first&&ev.clientY<=first.top) card=cards[0];
+      else if(last&&ev.clientY>=last.bottom) card=cards[cards.length-1];
+      else card=cards.find(c=>{ const cr=c.getBoundingClientRect(); return ev.clientY>=cr.top-6&&ev.clientY<=cr.bottom+6; })||null;
+    }
     $$('.pcard.drop-before,.pcard.drop-after').forEach(c=>c.classList.remove('drop-before','drop-after'));
-    if(card&&card.dataset.id!==p.id){ const cr=card.getBoundingClientRect();
+    if(card&&card.dataset.id!==p.id){
+      const cr=card.getBoundingClientRect(), tIdx=idxOf(card.dataset.id);
       const before= state.view==='grid' ? (ev.clientX-cr.left)<cr.width/2 : (ev.clientY-cr.top)<cr.height/2;
-      card.classList.add(before?'drop-before':'drop-after'); drag.target=card.dataset.id; drag.before=before; }
+      const isNoOp=(tIdx===fromIdx+1&&before)||(tIdx===fromIdx-1&&!before);
+      if(!isNoOp){
+        card.classList.add(before?'drop-before':'drop-after'); drag.target=card.dataset.id; drag.before=before;
+      } else drag.target=null;
+    }
     else drag.target=null;
   };
-  const up=()=>{
+  const up=ev=>{
+    if(ev.pointerId!==drag.pid) return;
     document.removeEventListener('touchmove',prevent);
     window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); window.removeEventListener('pointercancel',up);
-    ghost.remove(); el.classList.remove('dragging'); document.body.classList.remove('is-dragging'); document.body.style.overflow='';
+    ghost.remove(); el.classList.remove('dragging'); document.body.classList.remove('is-dragging');
+    el._draggedAt=Date.now();
     $$('.pcard.drop-before,.pcard.drop-after').forEach(c=>c.classList.remove('drop-before','drop-after'));
     if(drag.target) reorderPage(drag.id,drag.target,drag.before);
     drag=null;
@@ -536,17 +591,19 @@ function openEditor(id){
   state.editingId=id; $('#editor').hidden=false; document.body.style.overflow='hidden';
   setTool(''); selectedTextId=null;
   renderRail(); refreshEditor();
+  $('#mbEdit')?.classList.add('on');
 }
 function closeEditor(silent){
   setTool(''); closeSheet();
   $('#editor').hidden=true; state.editingId=null; document.body.style.overflow='';
+  $('#mbEdit')?.classList.remove('on');
   textBoxEls.clear(); removeCropBox();
   if(!silent) renderWorkspace();
 }
 function refreshEditor(){
   const p=currentPage(); if(!p) return;
   updateEditorChrome(); layoutEditor(); renderEditorCanvas();
-  syncAdjust(); syncTextPanel(); syncErasePanel();
+  syncAdjust(); syncTextPanel();
 }
 function updateEditorChrome(){
   const p=currentPage(); if(!p) return; const i=idxOf(p.id);
@@ -594,7 +651,6 @@ function setTool(t){
   state.tool=t; layer.dataset.tool=t;
   $('#secCrop').hidden=t!=='crop'; $('#secText').hidden=t!=='text'; $('#secErase').hidden=t!=='erase'; $('#secPgNum').hidden=t!=='pgnum';
   $$('.tool-btn').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));
-  $$('#edChips .chip').forEach(c=>c.classList.toggle('on',c.dataset.tool===t));
   eraseCanvas.style.pointerEvents=t==='erase'?'none':'';
   const secMap={crop:'#secCrop',text:'#secText',erase:'#secErase',pgnum:'#secPgNum'};
   if(secMap[t]) $(secMap[t])?.scrollIntoView({block:'nearest',behavior:'smooth'});
@@ -1039,11 +1095,9 @@ function buildTextControls(host){
   host.querySelector('#txDel').addEventListener('click',()=>{ if(selectedTextId) deleteTextBox(selectedTextId); });
 }
 function syncTextPanel(){
-  ['#secText','#textContent'].forEach(s=>{ const el=$(s); if(!el) return; });
   const t=state.pages.find(p=>p.id===state.editingId)?.texts.find(x=>x.id===selectedTextId)||null;
   const v=t||textDefaults;
-  ['secText','textContent'].forEach(id=>{ const host=id==='secText'?$('#secText'):null; void host; });
-  const q=s=>[document.querySelector('#secText '+s),document.querySelector('#textContent '+s)].find(Boolean);
+  const q=s=>document.querySelector('#secText '+s);
   const set=(s,val)=>{ const el=q(s); if(el) el.value=val; };
   set('#txFont',v.font); set('#txSize',v.size); set('#txSizeNum',v.size); set('#txOp',Math.round(v.opacity*100));
   set('#txColor',v.color);
@@ -1218,7 +1272,6 @@ function buildEraseControls(host){
   host.querySelector('#erClear').addEventListener('click',()=>{ const p=currentPage(); if(!p||!p.erasures.length) return;
     p.erasures=[]; pushHistory(); drawEraseOverlay(); positionTextBoxes(); commitEraseChange(p); });
 }
-function syncErasePanel(){ ['#secErase #erSize','#eraseContent #erSize'].forEach(()=>{}); }
 function commitEraseChange(p){
   p.v++; visibleThumbs.forEach(renderThumbById); renderRail();
 }
@@ -1491,9 +1544,9 @@ function wireStatic(){
   $('#btnAdd').innerHTML=ic('plus')+'<span>Add</span>'; $('#btnExport').innerHTML=ic('download')+'<span>Export PDF</span>';
   $('#btnImportMain').innerHTML=ic('upload')+' Import Files';
   $('#privacyLine').innerHTML=ic('shield')+'<span><b>Your files are processed locally whenever possible.</b> Nothing is uploaded — Rkrid runs entirely in your browser. *HEIC works where your browser supports it.</span>';
-  $('#mbPages').innerHTML=ic('pages')+'Pages'; $('#mbAdd').innerHTML=ic('plus')+'Add';
+  $('#mbEdit').innerHTML=ic('pencil')+'Edit'; $('#mbAdd').innerHTML=ic('plus')+'Add';
   $('#mbTools').innerHTML=ic('grid')+'Tools'; $('#mbAdjust').innerHTML=ic('sun')+'Adjust';
-  $('#mbText').innerHTML=ic('type')+'Text'; $('#mbExport').innerHTML=ic('download')+'Export';
+  $('#mbExport').innerHTML=ic('download')+'Export';
   $('#bulkSavePdf').innerHTML=ic('file')+'<span class="lbl">Save PDF</span>';
   $('#bulkRemove').innerHTML=ic('trash')+'<span class="lbl">Remove</span>'; $('#bulkClear').innerHTML=ic('x');
   $('#edBack').innerHTML=ic('arrowL'); $('#edDone').innerHTML=ic('check')+'<span>Done</span>';
@@ -1505,19 +1558,6 @@ function wireStatic(){
   $('#cropRotL').innerHTML=ic('rotL')+'<span>Left</span>'; $('#cropRotR').innerHTML=ic('rotR')+'<span>Right</span>';
   $$('.selall .pcheck .box, #pickerModal .pcheck .box').forEach(b=>b.innerHTML=ic('check'));
   $$('.modal-h [data-close]').forEach(b=>b.innerHTML=ic('x'));
-  /* chips */
-  const chips=[['crop','crop','Crop'],['bright','sun','Brightness'],['contrast','contrast','Contrast'],
-    ['dark','moon','Darkness'],['hue','sparkle','Hue'],['text','type','Text'],['erase','eraser','Erase'],['replace','replace','Replace']];
-  $('#edChips').innerHTML=chips.map(([t,icn,l])=>`<button class="chip" data-tool="${t}" data-chip>${ic(icn)}${l}</button>`).join('');
-  $$('#edChips [data-chip]').forEach(c=>c.addEventListener('click',()=>{
-    const t=c.dataset.tool;
-    if(t==='replace'){ pageAction(state.editingId,'replace'); return; }
-    if(['bright','contrast','dark','hue'].includes(t)){ openSheet({title:'Adjust page',body:$('#secAdjust')}); return; }
-    if(state.tool===t){ setTool(''); return; }
-    setTool(t);
-    if(isNarrow()) openSheet({title:t==='crop'?'Crop':t==='text'?'Add text':'Erase',
-      body:$('#sec'+t[0].toUpperCase()+t.slice(1))});
-  }));
   /* crop presets */
   $('#cropPresets').innerHTML=CROP_PRESETS.map(([l,a],i)=>`<button class="preset${i===0?' on':''}" data-a="${a}">${l}</button>`).join('');
   $$('#cropPresets .preset').forEach(b=>b.addEventListener('click',()=>{
@@ -1555,7 +1595,7 @@ function wireStatic(){
   $('#pnMode').addEventListener('change',e=>{ $('#pnFormatRow').hidden = e.target.value === 'auto'; });
   $('#pnMargin').addEventListener('input',e=>{ $('#pnMarginVal').textContent=e.target.value+'%'; });
   const applyPgNum = (onlySel) => {
-    const targets = onlySel && state.selection.size ? [...state.selection].map(id=>state.pages.find(p=>p.id===id)) : state.pages;
+    const targets = onlySel && state.selection.size ? [...state.selection].map(id=>state.pages.find(p=>p.id===id)).filter(Boolean) : state.pages;
     if(!targets.length) return toast('No target pages','info');
     const mode = $('#pnMode').value;
     const format = mode === 'auto' ? 'Page {n}' : $('#pnFormat').value;
@@ -1589,8 +1629,40 @@ function wireStatic(){
   /* editor chrome */
   $('#edBack').addEventListener('click',()=>closeEditor());
   $('#edDone').addEventListener('click',()=>closeEditor());
-  $('#edPrev').addEventListener('click',()=>{ const i=idxOf(state.editingId); if(i>0){state.editingId=state.pages[i-1].id; setTool(''); refreshEditor(); renderRail();} });
-  $('#edNext').addEventListener('click',()=>{ const i=idxOf(state.editingId); if(i<state.pages.length-1){state.editingId=state.pages[i+1].id; setTool(''); refreshEditor(); renderRail();} });
+  const goEditorPage = (dir) => {
+    const i=idxOf(state.editingId), j=i+dir;
+    if(i<0||j<0||j>=state.pages.length) return;
+    state.editingId=state.pages[j].id; setTool(''); refreshEditor(); renderRail();
+  };
+  $('#edPrev').addEventListener('click',()=>goEditorPage(-1));
+  $('#edNext').addEventListener('click',()=>goEditorPage(1));
+  /* mobile swipe left/right on page preview for next/prev page */
+  const stageEl=$('#edStage'), wrapEl=$('#canvasWrap');
+  let swPid=null, swX=0, swY=0;
+  const resetSwipe=()=>{ swPid=null; wrapEl.style.transition=''; wrapEl.style.transform=''; };
+  stageEl.addEventListener('pointerdown',e=>{
+    if(!isMobile()||$('#editor').hidden||(state.tool&&state.tool!=='pgnum')) return;
+    if(e.target.closest('button,input,select,textarea,.tbox,.cp,#cropOverlay')) return;
+    swPid=e.pointerId; swX=e.clientX; swY=e.clientY;
+  });
+  window.addEventListener('pointermove',e=>{
+    if(e.pointerId!==swPid) return;
+    const dx=e.clientX-swX, dy=e.clientY-swY;
+    if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.2){
+      wrapEl.style.transition='none';
+      wrapEl.style.transform=`translateX(${clamp(dx*0.35,-80,80)}px)`;
+    }
+  });
+  const endSwipe=e=>{
+    if(e.pointerId!==swPid) return;
+    const dx=e.clientX-swX, dy=e.clientY-swY;
+    resetSwipe();
+    if(e.type==='pointerup'&&Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.25){
+      goEditorPage(dx<0?1:-1);
+    }
+  };
+  window.addEventListener('pointerup',endSwipe);
+  window.addEventListener('pointercancel',endSwipe);
   $('#btnEdReplace').addEventListener('click',()=>pageAction(state.editingId,'replace'));
   $('#btnEdDup').addEventListener('click',()=>duplicatePage(state.editingId));
   $('#btnEdRemove').addEventListener('click',()=>removePages([state.editingId]));
@@ -1633,7 +1705,7 @@ function wireStatic(){
   $('#bulkRemove').addEventListener('click',()=>removePages([...state.selection]));
   $('#bulkClear').addEventListener('click',()=>{ state.selection.clear(); renderWorkspace(); });
   /* mobile bar */
-  $('#mbPages').addEventListener('click',()=>{ if(!$('#editor').hidden) closeEditor(); else window.scrollTo({top:0,behavior:'smooth'}); });
+  $('#mbEdit').addEventListener('click',()=>{ const r=ensureEditor(); if(r===true){ setTool(''); closeSheet(); } });
   // ensureEditor: opens editor if not open; returns true if already open, false + toast if no pages
   // returns 'opened' if editor was just opened (caller should defer sheet opening)
   const ensureEditor = () => {
@@ -1665,12 +1737,6 @@ function wireStatic(){
   $('#mbAdjust').addEventListener('click', () => withEditor(() => {
     setTool(''); openSheet({title:'Adjust',body:$('#secAdjust')});
   }));
-  $('#mbText').addEventListener('click', () => withEditor(() => {
-    openSheet({title:'Text & Erase',body:sheetList([
-      {label:'Add Text',icon:'type',fn:()=>{ setTool('text'); openSheet({title:'Add text',body:$('#secText')}); }},
-      {label:'Erase',icon:'eraser',fn:()=>{ setTool('erase'); openSheet({title:'Erase',body:$('#secErase')}); }}
-    ])});
-  }));
   const renderMobToolBar = () => {
     const bar = $('#mobToolBar'); if(!bar) return;
     const t = state.tool;
@@ -1699,8 +1765,7 @@ function wireStatic(){
     renderMobToolBar();
     if(!isMobile()) return;
     const t = state.tool;
-    $('#mbTools').classList.toggle('on', ['crop','pgnum'].includes(t));
-    $('#mbText').classList.toggle('on', ['text','erase'].includes(t));
+    $('#mbTools').classList.toggle('on', ['crop','text','erase','pgnum'].includes(t));
     $('#mbAdjust').classList.remove('on');
   };
   // Patch setTool to keep mobile bar in sync
@@ -1731,8 +1796,8 @@ function wireStatic(){
     if(typing) return;
     if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){ e.preventDefault(); e.shiftKey?redo():undo(); return; }
     if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='y'){ e.preventDefault(); redo(); return; }
-    if((e.key==='Delete'||e.key==='Backspace')&&state.selection.size&&!$('#editor').hidden===false){
-      if($('#editor').hidden){ e.preventDefault(); removePages([...state.selection]); } }
+    if((e.key==='Delete'||e.key==='Backspace')&&state.selection.size&&$('#editor').hidden){
+      e.preventDefault(); removePages([...state.selection]); }
     if(!$('#editor').hidden&&state.tool==='text'&&selectedTextId&&e.key==='Delete') deleteTextBox(selectedTextId);
   });
   let rsT; addEventListener('resize',()=>{ clearTimeout(rsT); rsT=setTimeout(()=>{

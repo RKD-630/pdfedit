@@ -87,12 +87,11 @@
 </div>
 
 <!-- ================= MOBILE BAR ================= -->
-<nav id="mobilebar" aria-label="Main actions"><div class="mb-grid" style="grid-template-columns:repeat(6,1fr)">
-  <button class="mb-btn" id="mbPages"></button>
+<nav id="mobilebar" aria-label="Main actions"><div class="mb-grid" style="grid-template-columns:repeat(5,1fr)">
+  <button class="mb-btn" id="mbEdit"></button>
   <button class="mb-btn" id="mbAdd"></button>
   <button class="mb-btn" id="mbTools"></button>
   <button class="mb-btn" id="mbAdjust"></button>
-  <button class="mb-btn" id="mbText"></button>
   <button class="mb-btn" id="mbExport"></button>
 </div></nav>
 
@@ -107,18 +106,15 @@
     </div>
     <button class="btn btn-primary btn-sm" id="edDone"></button>
   </div>
-  <div class="ed-chips" id="edChips"></div>
   <div class="ed-body">
-    <div class="ed-main">
-      <div class="ed-stage" id="edStage">
-        <div id="canvasWrap">
-          <canvas id="mainCanvas"></canvas>
-          <div id="layer" data-tool="">
-            <canvas id="eraseCanvas"></canvas>
-          </div>
+    <div class="ed-rail" id="edRail" aria-label="Pages"></div>
+    <div class="ed-stage" id="edStage">
+      <div id="canvasWrap">
+        <canvas id="mainCanvas"></canvas>
+        <div id="layer" data-tool="">
+          <canvas id="eraseCanvas"></canvas>
         </div>
       </div>
-      <div class="ed-rail" id="edRail" aria-label="Pages"></div>
     </div>
     <aside class="ed-panel" id="edPanel">
       <div class="p-sec" id="secTools">
