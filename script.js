@@ -290,6 +290,8 @@ async function importFiles(fileList,opts={}){
     state.pages.splice(at,0,...added);
     if(autoSelect) added.forEach(p=>state.selection.add(p.id));
     pushHistory(); renderWorkspace();
+    const firstPdf=added.find(p=>p.ptype==='pdf');
+    if(firstPdf) openEditor(firstPdf.id);
   }
   if(errs.length) toast(errs.length===1
       ? `Couldn't import “${errs[0].name}” — ${errs[0].msg}`
@@ -391,7 +393,10 @@ function toggleSelect(id,on){ on===undefined? (state.selection.has(id)?state.sel
     el.querySelector('input').checked=state.selection.has(id); }
   updateSelectionUI(); }
 function updateSelectionUI(){
-  const n=state.selection.size; $('#bulkBar').hidden=n===0;
+  const n=state.selection.size;
+  $('#bulkBar').hidden=n===0;
+  $('#bulkSavePdf').hidden=n===0;
+  $('#bulkRemove').hidden=n===0;
   if(n){ $('#bulkCount').textContent=`${n} selected`; }
   $('#selAll').checked = state.pages.length===0 || n===state.pages.length;
   const imgBtn=$('#btnSelImages');
@@ -1547,8 +1552,9 @@ function wireStatic(){
   $('#mbEdit').innerHTML=ic('pencil')+'Edit'; $('#mbAdd').innerHTML=ic('plus')+'Add';
   $('#mbTools').innerHTML=ic('grid')+'Tools'; $('#mbAdjust').innerHTML=ic('sun')+'Adjust';
   $('#mbExport').innerHTML=ic('download')+'Export';
-  $('#bulkSavePdf').innerHTML=ic('file')+'<span class="lbl">Save PDF</span>';
-  $('#bulkRemove').innerHTML=ic('trash')+'<span class="lbl">Remove</span>'; $('#bulkClear').innerHTML=ic('x');
+  $('#bulkImport').innerHTML=ic('upload');
+  $('#bulkSavePdf').innerHTML=ic('file')+'<span>Save PDF</span>';
+  $('#bulkRemove').innerHTML=ic('trash')+'<span>Remove</span>'; $('#bulkClear').innerHTML=ic('x');
   $('#edBack').innerHTML=ic('arrowL'); $('#edDone').innerHTML=ic('check')+'<span>Done</span>';
   $('#edPrev').innerHTML=ic('chevL'); $('#edNext').innerHTML=ic('chevR');
   $('#toolCrop').innerHTML=ic('crop')+'Crop'; $('#toolText').innerHTML=ic('type')+'Text'; $('#toolErase').innerHTML=ic('eraser')+'Erase';
@@ -1687,6 +1693,7 @@ function wireStatic(){
   $('#trayDrop').addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();openImport();} });
   $('#btnAdd').addEventListener('click',openAddSheet);
   $('#mbAdd').addEventListener('click',openAddSheet);
+  $('#bulkImport').addEventListener('click',openImport);
   $('#fileImport').addEventListener('change',e=>{ importFiles(e.target.files); e.target.value=''; });
   $('#fileReplace').addEventListener('change',e=>{ if(replaceTargetId) handleReplaceFiles(e.target.files,replaceTargetId);
     replaceTargetId=null; e.target.value=''; });

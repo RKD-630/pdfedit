@@ -62,6 +62,8 @@ img,canvas,svg{display:block;max-width:100%}
 .btn-primary:hover{background:var(--accent-deep);transform:translateY(-1px)}
 .btn-sec{background:var(--panel);border:1.5px solid var(--line);color:var(--ink)}
 .btn-sec:hover{border-color:color-mix(in srgb,var(--ink) 28%,transparent);background:color-mix(in srgb,var(--ink) 6%,var(--panel));color:var(--ink)}
+.btn-sec.danger{color:var(--danger)}
+.btn-sec.danger:hover{background:var(--danger-soft);border-color:color-mix(in srgb,var(--danger) 35%,transparent);color:var(--danger)}
 .btn-ghost{color:var(--ink2)}
 .btn-ghost:hover{background:rgba(23,27,38,.06);color:var(--ink)}
 .btn-sm{height:37px;padding:0 13px;border-radius:10px;font-size:14px}
@@ -244,12 +246,8 @@ body:not(.has-doc) #bulkBar{bottom:18px}
 .bb-btn{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 12px;border-radius:10px;
   font-size:13px;font-weight:600;color:var(--ink);transition:background .13s}
 .bb-btn svg{width:16px;height:16px}
-.bb-btn.primary{background:var(--accent);color:#fff}
-.bb-btn.primary:hover{background:var(--accent-deep)}
 .bb-btn:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
-.bb-btn.danger{color:var(--danger)}
-.bb-btn.danger:hover{background:var(--danger-soft)}
-.bb-btn .lbl{display:inline}
+#bulkImport{display:none}
 
 /* ============ 6. MOBILE BAR ============ */
 #mobilebar{position:fixed;left:0;right:0;bottom:0;z-index:120;display:none;
@@ -510,16 +508,20 @@ body:not(.has-doc) #toasts{bottom:22px}
 }
 @media (max-width:760px){
   :root{--mbar:66px}
-  #topbar{padding:0 10px;gap:6px}
-  .brand{gap:7px}
+  #topbar{height:auto;min-height:54px;padding:6px 10px;gap:6px 4px;flex-wrap:wrap;justify-content:flex-end}
+  .brand{gap:7px;margin-right:auto}
   .brand-mark{width:28px;height:28px}
   .brand-name{font-size:18px}
   .brand-tag{display:none}
-  .top-mid{display:flex;align-items:center;gap:4px;margin-left:auto}
-  .top-right{gap:4px;margin-left:0}
+  .top-mid,.top-right{display:contents}
   #topbar .icon-btn{width:34px;height:34px}
-  #btnExport{height:34px;padding:0 10px;font-size:12.5px;gap:5px}
-  #btnExport svg{width:15px;height:15px}
+  #btnViewToggle{order:2}
+  #btnThemeToggle{order:3}
+  #bulkSavePdf,#bulkRemove,#btnExport{height:34px;padding:0 10px;font-size:12.5px;gap:5px}
+  #bulkSavePdf svg,#bulkRemove svg,#btnExport svg{width:15px;height:15px}
+  #bulkSavePdf{order:4}
+  #bulkRemove{order:5}
+  #btnExport{order:6}
   #btnAdd{display:none}
   #emptyState{padding:18px 14px 48px;overflow-x:hidden}
   .cta-row .btn{flex:1;min-width:130px;padding:0 14px}
@@ -556,11 +558,10 @@ body:not(.has-doc) #toasts{bottom:22px}
   #pageArea.list .pc-actions{flex-wrap:wrap;justify-content:flex-end;gap:2px}
   #pageArea.list .pa-btn,#pageArea.list .pa-grip{width:30px;height:30px}
   #bulkBar{width:max-content;max-width:calc(100vw - 16px);padding:6px 8px;gap:4px}
+  #bulkImport{display:inline-flex}
   #bulkBar .bb-btn{height:34px;padding:0 9px;font-size:12px}
   #bulkBar .bb-count{font-size:11.5px;padding:0 6px}
   .ws-tip .desk-only{display:none}
-  .bb-btn .lbl{display:none}
-  .bb-btn.primary .lbl{display:inline}
   .overlay{padding:10px}
   .modal{max-height:calc(100dvh - 20px)}
   .modal-h{padding:14px 16px}
@@ -573,11 +574,11 @@ body:not(.has-doc) #toasts{bottom:22px}
   .sheet .order-row .btn{min-width:0}
   .sheet .ctl-row label{min-width:62px}
   .sheet select,.sheet input{max-width:100%;min-width:0}
-  :root:not([data-theme="dark"]) .btn-sec,
+  :root:not([data-theme="dark"]) .btn-sec:not(.danger),
   :root:not([data-theme="dark"]) .btn-ghost,
   :root:not([data-theme="dark"]) .icon-btn:not(.on),
   :root:not([data-theme="dark"]) .mb-btn:not(.primary):not(.on),
-  :root:not([data-theme="dark"]) .bb-btn:not(.primary):not(.danger),
+  :root:not([data-theme="dark"]) .bb-btn,
   :root:not([data-theme="dark"]) .sheet-item:not(.danger),
   :root:not([data-theme="dark"]) .sheet-item:not(.danger) svg,
   :root:not([data-theme="dark"]) .pa-btn:not(.danger),

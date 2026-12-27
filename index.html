@@ -25,6 +25,8 @@
   </div>
   <div class="top-right">
     <button class="icon-btn" id="btnThemeToggle" aria-label="Toggle Theme" title="Toggle Dark/Light Mode"></button>
+    <button class="btn btn-sec btn-sm" id="bulkSavePdf" hidden=""></button>
+    <button class="btn btn-sec btn-sm danger" id="bulkRemove" hidden=""></button>
     <button class="btn btn-primary btn-sm" id="btnExport"></button>
   </div>
 </header>
@@ -80,8 +82,7 @@
 
 <!-- ================= BULK BAR ================= -->
 <div id="bulkBar" hidden="">
-  <button class="bb-btn primary" id="bulkSavePdf"></button>
-  <button class="bb-btn danger" id="bulkRemove"></button>
+  <button class="bb-btn" id="bulkImport" title="Import files" aria-label="Import files"></button>
   <span class="bb-count" id="bulkCount">0 selected</span>
   <button class="bb-btn" id="bulkClear" aria-label="Clear selection"></button>
 </div>
