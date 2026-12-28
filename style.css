@@ -228,7 +228,6 @@ img,canvas,svg{display:block;max-width:100%}
 #pageArea.list .pc-badge{display:none}
 #pageArea.list .pc-names{min-width:0}
 #pageArea.list .pc-actions{padding:0;margin-left:auto;flex-wrap:nowrap;order:2}
-#pageArea.list .pa-btn .lbl{display:none}
 #pageArea.list .pa-btn{width:36px;padding:0;justify-content:center}
 #pageArea.list .pcard:hover{transform:none}
 /* drag ghost */
@@ -259,7 +258,6 @@ body:not(.has-doc) #bulkBar{bottom:18px}
 .mb-btn svg{width:28px;height:28px;transition:transform .15s}
 .mb-btn:active{transform:scale(.9)}
 .mb-btn:active svg{transform:scale(1.1)}
-.mb-btn.primary{color:var(--accent)}
 .mb-btn.on{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
 .mb-btn[disabled]{opacity:.35}
 
@@ -344,7 +342,6 @@ body:not(.has-doc) #bulkBar{bottom:18px}
 .ed-page-acts{gap:6px}
 .ed-page-acts .btn-sm{flex:1;min-width:0;padding:0 8px;gap:4px;font-size:12.5px}
 .ed-page-acts .btn-sm svg{width:14px;height:14px}
-.order-row .pos{font-family:var(--mono);font-size:12.5px;color:var(--ink2);flex:1;text-align:center}
 .adj-tabs{margin-bottom:13px;background:color-mix(in srgb,var(--ink) 7%,transparent)}
 .adj-tabs button{flex:1}
 .adj-modes{display:flex;gap:5px;margin-bottom:14px}
@@ -596,7 +593,7 @@ body:not(.has-doc) #toasts{bottom:22px}
   :root:not([data-theme="dark"]) .btn-sec:not(.danger),
   :root:not([data-theme="dark"]) .btn-ghost,
   :root:not([data-theme="dark"]) .icon-btn:not(.on),
-  :root:not([data-theme="dark"]) .mb-btn:not(.primary):not(.on),
+  :root:not([data-theme="dark"]) .mb-btn:not(.on),
   :root:not([data-theme="dark"]) .bb-btn,
   :root:not([data-theme="dark"]) .sheet-item:not(.danger),
   :root:not([data-theme="dark"]) .sheet-item:not(.danger) svg,
