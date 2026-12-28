@@ -1774,12 +1774,15 @@ function wireStatic(){
   });
   /* icons into buttons */
   $('#btnAdd').innerHTML=ic('plus')+'<span>Add</span>'; $('#btnExport').innerHTML=ic('download')+'<span>Export PDF</span>';
+  $('#btnScanEmpty').innerHTML=ic('camera')+' Camera Scan';
   $('#btnImportMain').innerHTML=ic('upload')+' Import Files';
   $('#privacyLine').innerHTML=ic('shield')+'<span><b>Your files are processed locally whenever possible.</b> Nothing is uploaded — Rkrid runs entirely in your browser. *HEIC works where your browser supports it.</span>';
   $('#mbEdit').innerHTML=ic('pencil')+'Edit'; $('#mbAdd').innerHTML=ic('plus')+'Add';
   $('#mbTools').innerHTML=ic('grid')+'Tools'; $('#mbAdjust').innerHTML=ic('sun')+'Adjust';
   $('#mbExport').innerHTML=ic('download')+'Export';
+  $('#bulkCamera').innerHTML=ic('camera');
   $('#bulkImport').innerHTML=ic('upload');
+  $('#scanClose').innerHTML=ic('x');
   $('#bulkSavePdf').innerHTML=ic('file')+'<span>Save PDF</span>';
   $('#bulkRemove').innerHTML=ic('trash')+'<span>Remove</span>'; $('#bulkClear').innerHTML=ic('x');
   $('#edBack').innerHTML=ic('arrowL'); $('#edDone').innerHTML=ic('check')+'<span>Done</span>';
@@ -1971,16 +1974,37 @@ function wireStatic(){
   });
   /* import */
   const openImport=()=>$('#fileImport').click();
+  $('#btnScanEmpty').addEventListener('click',openCameraScanner);
   $('#btnImportMain').addEventListener('click',openImport);
   $('#trayDrop').addEventListener('click',openImport);
   $('#trayDrop').addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();openImport();} });
   $('#btnAdd').addEventListener('click',openAddSheet);
   $('#mbAdd').addEventListener('click',openAddSheet);
+  $('#bulkCamera').addEventListener('click',openCameraScanner);
   $('#bulkImport').addEventListener('click',openImport);
   $('#fileImport').addEventListener('change',e=>{ importFiles(e.target.files); e.target.value=''; });
   $('#fileReplace').addEventListener('change',e=>{ if(replaceTargetId) handleReplaceFiles(e.target.files,replaceTargetId);
     replaceTargetId=null; e.target.value=''; });
-  $('#fileCamera').addEventListener('change',e=>{ importFiles(e.target.files); e.target.value=''; });
+  $('#fileCamera').addEventListener('change',e=>{ const f=e.target.files?.[0]; e.target.value=''; if(f) handleCameraPhotoFile(f); });
+  /* camera auto-scanner bindings */
+  $('#scanClose').addEventListener('click',closeScanner);
+  $('#scanCapture').addEventListener('click',captureCameraScan);
+  $('#scanNativeBtn').addEventListener('click',()=>{ closeScanner(); $('#fileCamera').click(); });
+  $('#scanAutoToggle').addEventListener('click',()=>{
+    scanState.auto=!scanState.auto; scanState.steadyTicks=0;
+    $('#scanAutoToggle').classList.toggle('on',scanState.auto);
+    $('#scanAutoToggle').textContent=`Auto: ${scanState.auto?'ON':'OFF'}`;
+  });
+  $$('#scanOverlay .scan-ratio button').forEach(b=>b.addEventListener('click',()=>{
+    scanState.ratio=b.dataset.ratio; scanState.steadyTicks=0; scanState.smoothQuad=null;
+    $$('#scanOverlay .scan-ratio button').forEach(x=>x.classList.toggle('on',x===b));
+  }));
+  $('#scanTorch').addEventListener('click',async()=>{
+    const track=scanState.stream?.getVideoTracks?.()[0]; if(!track) return;
+    scanState.torch=!scanState.torch;
+    try{ await track.applyConstraints({advanced:[{torch:scanState.torch}]}); $('#scanTorch').classList.toggle('on',scanState.torch); }
+    catch(e){ scanState.torch=false; }
+  });
   /* export */
   $('#btnExport').addEventListener('click',()=>openExport());
   $('#mbExport').addEventListener('click',()=>openExport());
@@ -2075,6 +2099,7 @@ function wireStatic(){
   document.addEventListener('keydown',e=>{
     const typing=e.target.closest('input,textarea,select')||e.target.isContentEditable;
     if(e.key==='Escape'){
+      if(!$('#scanOverlay').hidden) return closeScanner();
       if(popoverEl) return closePopover();
       if(!$('#sheetHost').hidden) return closeSheet();
       if(!$('#pickerModal').hidden) return hideModal('#pickerModal');
@@ -2092,18 +2117,294 @@ function wireStatic(){
   });
   let rsT; addEventListener('resize',()=>{ clearTimeout(rsT); rsT=setTimeout(()=>{
     closePopover();
+    if(!isMobile()&&!$('#scanOverlay').hidden) closeScanner();
     if(!isMobile()&&!$('#sheetHost').hidden&&$('#sheetHost').querySelector('#secCrop,#secText,#secErase,#secAdjust,#secPgNum')) closeSheet();
     updateMbActive();
     if(!$('#editor').hidden&&state.tool!=='crop'){ layoutEditor(); renderEditorCanvas(); applyStageTransform(); } },160); });
   addEventListener('beforeunload',e=>{ if(state.pages.length){ e.preventDefault(); e.returnValue=''; } });
 }
 function hideVeil(){ $('#dropVeil').hidden=true; }
+
+/* ================= MOBILE CAMERA DOCUMENT SCANNER ================= */
+let scanSeq = 0, scanAnalCv = null;
+const scanState = { stream:null, timer:null, ratio:'auto', auto:true, torch:false, smoothQuad:null, is16x9:false, steadyTicks:0, busy:false };
+
+function default16x9Guide(vw, vh){
+  const frameAr=vw/Math.max(1,vh), docAr = frameAr >= 1 ? 16/9 : 9/16;
+  let w=0.86, h=(w*vw/docAr)/Math.max(1,vh);
+  if(h>0.82){ h=0.82; w=(h*vh*docAr)/Math.max(1,vw); }
+  const x0=(1-w)/2, y0=(1-h)/2;
+  return { tl:{x:x0,y:y0}, tr:{x:x0+w,y:y0}, br:{x:x0+w,y:y0+h}, bl:{x:x0,y:y0+h} };
+}
+
+function detectWhiteDocument(src, ratioMode='auto'){
+  const sw=src.videoWidth||src.width, sh=src.videoHeight||src.height; if(!sw||!sh) return null;
+  const maxS=180, sc=Math.min(1,maxS/Math.max(sw,sh));
+  const aw=Math.max(24,Math.round(sw*sc)), ah=Math.max(24,Math.round(sh*sc)), total=aw*ah;
+  const tmp=scanAnalCv||(scanAnalCv=document.createElement('canvas')); tmp.width=aw; tmp.height=ah;
+  const tctx=tmp.getContext('2d',{willReadFrequently:true}); tctx.drawImage(src,0,0,aw,ah);
+  const px=tctx.getImageData(0,0,aw,ah).data;
+  const lum=new Uint8Array(total), chr=new Uint8Array(total), histBins=new Int32Array(256);
+  for(let i=0,p=0;i<total;i++,p+=4){
+    const r=px[p], g=px[p+1], b=px[p+2];
+    const y=(0.299*r+0.587*g+0.114*b)|0;
+    const c=Math.max(r,g,b)-Math.min(r,g,b);
+    lum[i]=y; chr[i]=c; histBins[y]++;
+  }
+  let acc=0, p45=0, p85=255, got45=false;
+  for(let k=0;k<256;k++){
+    acc+=histBins[k];
+    if(!got45&&acc>=total*0.45){ p45=k; got45=true; }
+    if(acc>=total*0.85){ p85=k; break; }
+  }
+  if(p85-p45<22&&p85<195) return null;
+  const lumMin=p85-p45<22 ? 185 : Math.max(125,Math.min(205,Math.round(p45+(p85-p45)*0.48)));
+  const mask=new Uint8Array(total), vis=new Uint8Array(total), stack=new Int32Array(total);
+  for(let i=0;i<total;i++) mask[i]=(lum[i]>=lumMin&&chr[i]<=54)?1:0;
+
+  let bestPts=null, bestArea=0;
+  for(let s=0;s<total;s++){
+    if(!mask[s]||vis[s]) continue;
+    let sp=0, area=0, minX=aw, maxX=0, minY=ah, maxY=0;
+    const pts=[];
+    stack[sp++]=s; vis[s]=1;
+    while(sp>0){
+      const idx=stack[--sp];
+      const x=idx%aw, y=(idx/aw)|0;
+      area++; pts.push(idx);
+      if(x<minX) minX=x; if(x>maxX) maxX=x;
+      if(y<minY) minY=y; if(y>maxY) maxY=y;
+      if(x>0&&mask[idx-1]&&!vis[idx-1]){ vis[idx-1]=1; stack[sp++]=idx-1; }
+      if(x<aw-1&&mask[idx+1]&&!vis[idx+1]){ vis[idx+1]=1; stack[sp++]=idx+1; }
+      if(y>0&&mask[idx-aw]&&!vis[idx-aw]){ vis[idx-aw]=1; stack[sp++]=idx-aw; }
+      if(y<ah-1&&mask[idx+aw]&&!vis[idx+aw]){ vis[idx+aw]=1; stack[sp++]=idx+aw; }
+    }
+    const bbox=(maxX-minX+1)*(maxY-minY+1);
+    if(area>=total*0.08&&area<=total*0.92&&area/Math.max(1,bbox)>=0.42&&area>bestArea){
+      bestArea=area; bestPts=pts;
+    }
+  }
+  if(!bestPts) return null;
+  let tlIdx=bestPts[0], trIdx=bestPts[0], brIdx=bestPts[0], blIdx=bestPts[0];
+  let tlV=1e9, trV=-1e9, brV=-1e9, blV=1e9;
+  for(let k=0;k<bestPts.length;k++){
+    const idx=bestPts[k], x=idx%aw, y=(idx/aw)|0;
+    const s1=x+y, s2=x-y;
+    if(s1<tlV){ tlV=s1; tlIdx=idx; }
+    if(s1>brV){ brV=s1; brIdx=idx; }
+    if(s2>trV){ trV=s2; trIdx=idx; }
+    if(s2<blV){ blV=s2; blIdx=idx; }
+  }
+  const toNorm=idx=>({ x:clamp((idx%aw)/(aw-1),0.01,0.99), y:clamp(((idx/aw)|0)/(ah-1),0.01,0.99) });
+  let q={ tl:toNorm(tlIdx), tr:toNorm(trIdx), br:toNorm(brIdx), bl:toNorm(blIdx) };
+  const pxW=Math.max(Math.hypot((q.tr.x-q.tl.x)*sw,(q.tr.y-q.tl.y)*sh),Math.hypot((q.br.x-q.bl.x)*sw,(q.br.y-q.bl.y)*sh));
+  const pxH=Math.max(Math.hypot((q.bl.x-q.tl.x)*sw,(q.bl.y-q.tl.y)*sh),Math.hypot((q.br.x-q.tr.x)*sw,(q.br.y-q.tr.y)*sh));
+  if(pxW<sw*0.18||pxH<sh*0.18) return null;
+  const ar=Math.max(pxW,pxH)/Math.max(1,Math.min(pxW,pxH));
+  const is16x9 = ratioMode==='16:9' || (ar>=1.56&&ar<=1.98);
+  if(ratioMode==='16:9'){
+    const pxQ={ tl:{x:q.tl.x*sw,y:q.tl.y*sh}, tr:{x:q.tr.x*sw,y:q.tr.y*sh}, br:{x:q.br.x*sw,y:q.br.y*sh}, bl:{x:q.bl.x*sw,y:q.bl.y*sh} };
+    const cx=(pxQ.tl.x+pxQ.tr.x+pxQ.br.x+pxQ.bl.x)/4, cy=(pxQ.tl.y+pxQ.tr.y+pxQ.br.y+pxQ.bl.y)/4;
+    const land=pxW>=pxH, tAr=land?16/9:9/16;
+    let rw=pxW, rh=rw/tAr;
+    if(rh>sh*0.92){ rh=sh*0.92; rw=rh*tAr; }
+    if(rw>sw*0.92){ rw=sw*0.92; rh=rw/tAr; }
+    const x0=clamp((cx-rw/2)/sw,0.02,0.98-rw/sw), y0=clamp((cy-rh/2)/sh,0.02,0.98-rh/sh);
+    const nw=rw/sw, nh=rh/sh;
+    q={ tl:{x:x0,y:y0}, tr:{x:x0+nw,y:y0}, br:{x:x0+nw,y:y0+nh}, bl:{x:x0,y:y0+nh} };
+  }
+  return { quad:q, is16x9 };
+}
+
+function cropCanvasByQuad(srcCv, quadNorm, is16x9){
+  const sw=srcCv.width, sh=srcCv.height;
+  const q={
+    tl:{x:quadNorm.tl.x*sw,y:quadNorm.tl.y*sh}, tr:{x:quadNorm.tr.x*sw,y:quadNorm.tr.y*sh},
+    br:{x:quadNorm.br.x*sw,y:quadNorm.br.y*sh}, bl:{x:quadNorm.bl.x*sw,y:quadNorm.bl.y*sh}
+  };
+  const rw=Math.max(Math.hypot(q.tr.x-q.tl.x,q.tr.y-q.tl.y),Math.hypot(q.br.x-q.bl.x,q.br.y-q.bl.y));
+  const rh=Math.max(Math.hypot(q.bl.x-q.tl.x,q.bl.y-q.tl.y),Math.hypot(q.br.x-q.tr.x,q.br.y-q.tr.y));
+  let tw=rw, th=rh;
+  if(is16x9){
+    if(rw>=rh) th=tw*(9/16);
+    else tw=th*(9/16);
+  }
+  const sc=Math.min(1,2200/Math.max(tw,th,1));
+  const outW=Math.max(120,Math.round(tw*sc)), outH=Math.max(120,Math.round(th*sc));
+  return warpQuadToCanvas(srcCv,q,outW,outH);
+}
+
+function commitScannedCanvas(cv, note){
+  scanSeq++;
+  const name=`Scan-${pad2(scanSeq-1)}.jpg`;
+  const srcId=regSrc({kind:'image',img:cv,w:cv.width,h:cv.height});
+  const p=makePage(srcId,cv.width,cv.height,{ptype:'image',fileName:name,tag:'Camera scan'});
+  const autoSelect=state.pages.length===0||state.selection.size===state.pages.length;
+  state.pages.push(p);
+  if(autoSelect) state.selection.add(p.id);
+  pushHistory(); renderWorkspace(); openEditor(p.id);
+  toast(note||'Scanned & auto-cropped page','ok');
+}
+
+async function handleCameraPhotoFile(file){
+  showLoader('Scanning & cropping document…');
+  try{
+    const {img,w,h}=await decodeImage(file);
+    const cv=document.createElement('canvas');
+    const sc=Math.min(1,2200/Math.max(w,h,1));
+    cv.width=Math.max(1,Math.round(w*sc)); cv.height=Math.max(1,Math.round(h*sc));
+    cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+    const det=detectWhiteDocument(cv,'auto');
+    if(det){
+      const out=cropCanvasByQuad(cv,det.quad,det.is16x9);
+      commitScannedCanvas(out,det.is16x9?'Scanned & auto-cropped (16:9)':'Scanned & auto-cropped white page');
+    } else {
+      commitScannedCanvas(cv,'Photo imported');
+    }
+  }catch(e){
+    toast(e.message||'Could not read camera photo','err');
+  }finally{
+    hideLoader();
+  }
+}
+
+async function openCameraScanner(){
+  if(!isMobile()) return;
+  if(!navigator.mediaDevices?.getUserMedia){
+    $('#fileCamera').click();
+    return;
+  }
+  const ov=$('#scanOverlay'), vid=$('#scanVideo'), hud=$('#scanHud'), status=$('#scanStatus');
+  scanState.smoothQuad=null; scanState.is16x9=false; scanState.steadyTicks=0; scanState.busy=false; scanState.torch=false;
+  ov.hidden=false; document.body.style.overflow='hidden';
+  status.textContent=scanState.ratio==='16:9'?'Align 16:9 document…':'Point camera at white page…';
+  try{
+    let stream;
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({
+        video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},aspectRatio:{ideal:16/9}},
+        audio:false
+      });
+    }catch(e){
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    }
+    if(ov.hidden){ stream.getTracks().forEach(t=>t.stop()); return; }
+    scanState.stream=stream;
+    vid.srcObject=stream;
+    await vid.play().catch(()=>{});
+    const track=stream.getVideoTracks?.()[0];
+    const hasTorch=!!track?.getCapabilities?.()?.torch;
+    $('#scanTorch').hidden=!hasTorch;
+    $('#scanTorch').classList.remove('on');
+    clearInterval(scanState.timer);
+    scanState.timer=setInterval(scanTick,150);
+  }catch(e){
+    closeScanner();
+    $('#fileCamera').click();
+  }
+}
+
+function closeScanner(){
+  clearInterval(scanState.timer); scanState.timer=null;
+  if(scanState.stream){ scanState.stream.getTracks().forEach(t=>t.stop()); scanState.stream=null; }
+  const vid=$('#scanVideo'); if(vid) vid.srcObject=null;
+  $('#scanOverlay').hidden=true;
+  if($('#editor').hidden) document.body.style.overflow='';
+}
+
+function scanTick(){
+  const vid=$('#scanVideo'), hud=$('#scanHud'), status=$('#scanStatus');
+  if($('#scanOverlay').hidden||vid.readyState<2||!vid.videoWidth||scanState.busy) return;
+  const rect=hud.getBoundingClientRect();
+  const hw=Math.max(1,Math.round(rect.width)), hh=Math.max(1,Math.round(rect.height));
+  if(hud.width!==hw||hud.height!==hh){ hud.width=hw; hud.height=hh; }
+  const det=detectWhiteDocument(vid,scanState.ratio);
+  const ctx=hud.getContext('2d');
+  ctx.clearRect(0,0,hw,hh);
+
+  // Map video coordinates (object-fit: cover) to HUD canvas pixels
+  const vr=vid.videoWidth/vid.videoHeight, hr=hw/hh;
+  const dispW=vr>hr?hh*vr:hw, dispH=vr>hr?hh:hw/vr;
+  const ox=(hw-dispW)/2, oy=(hh-dispH)/2;
+  const mapPt=pt=>({ x:ox+pt.x*dispW, y:oy+pt.y*dispH });
+
+  if(det){
+    const prev=scanState.smoothQuad;
+    let delta=1;
+    if(prev){
+      const lerp=(a,b)=>a+(b-a)*0.38;
+      const nq={
+        tl:{x:lerp(prev.tl.x,det.quad.tl.x),y:lerp(prev.tl.y,det.quad.tl.y)},
+        tr:{x:lerp(prev.tr.x,det.quad.tr.x),y:lerp(prev.tr.y,det.quad.tr.y)},
+        br:{x:lerp(prev.br.x,det.quad.br.x),y:lerp(prev.br.y,det.quad.br.y)},
+        bl:{x:lerp(prev.bl.x,det.quad.bl.x),y:lerp(prev.bl.y,det.quad.bl.y)}
+      };
+      delta=Math.max(
+        Math.hypot(nq.tl.x-prev.tl.x,nq.tl.y-prev.tl.y),
+        Math.hypot(nq.tr.x-prev.tr.x,nq.tr.y-prev.tr.y),
+        Math.hypot(nq.br.x-prev.br.x,nq.br.y-prev.br.y),
+        Math.hypot(nq.bl.x-prev.bl.x,nq.bl.y-prev.bl.y)
+      );
+      scanState.smoothQuad=nq;
+    } else scanState.smoothQuad=det.quad;
+    scanState.is16x9=det.is16x9;
+    if(delta<0.028) scanState.steadyTicks++; else scanState.steadyTicks=0;
+
+    const q=scanState.smoothQuad, p0=mapPt(q.tl), p1=mapPt(q.tr), p2=mapPt(q.br), p3=mapPt(q.bl);
+    const locked=scanState.steadyTicks>=3;
+    ctx.strokeStyle=locked?'#2dc38d':'#5e76fb';
+    ctx.fillStyle=locked?'rgba(45,195,141,.16)':'rgba(94,118,251,.14)';
+    ctx.lineWidth=3;
+    ctx.beginPath();
+    ctx.moveTo(p0.x,p0.y); ctx.lineTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y); ctx.lineTo(p3.x,p3.y);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    status.textContent=scanState.auto
+      ? (locked?(det.is16x9?'16:9 document locked — capturing…':'Hold steady — auto scanning…'):(det.is16x9?'16:9 white document detected':'White page detected — hold steady'))
+      : (det.is16x9?'16:9 document ready — tap capture':'White page ready — tap capture');
+
+    if(scanState.auto&&scanState.steadyTicks>=6){
+      captureCameraScan();
+    }
+  } else {
+    scanState.smoothQuad=null; scanState.is16x9=false; scanState.steadyTicks=0;
+    if(scanState.ratio==='16:9'){
+      const g=default16x9Guide(vid.videoWidth,vid.videoHeight);
+      const p0=mapPt(g.tl), p1=mapPt(g.tr), p2=mapPt(g.br), p3=mapPt(g.bl);
+      ctx.strokeStyle='rgba(255,255,255,.72)'; ctx.lineWidth=2; ctx.setLineDash([8,6]);
+      ctx.beginPath(); ctx.moveTo(p0.x,p0.y); ctx.lineTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y); ctx.lineTo(p3.x,p3.y); ctx.closePath(); ctx.stroke();
+      ctx.setLineDash([]);
+      status.textContent='Align document inside 16:9 frame…';
+    } else {
+      status.textContent='Point camera at white page…';
+    }
+  }
+}
+
+function captureCameraScan(){
+  const vid=$('#scanVideo');
+  if(!vid||!vid.videoWidth||scanState.busy) return;
+  scanState.busy=true;
+  const fcv=document.createElement('canvas'); fcv.width=vid.videoWidth; fcv.height=vid.videoHeight;
+  fcv.getContext('2d').drawImage(vid,0,0,fcv.width,fcv.height);
+  const fresh=detectWhiteDocument(fcv,scanState.ratio);
+  const quad=fresh?.quad||scanState.smoothQuad||(scanState.ratio==='16:9'?default16x9Guide(fcv.width,fcv.height):null);
+  const is16x9=fresh?.is16x9||scanState.is16x9||(scanState.ratio==='16:9');
+  closeScanner();
+  if(quad){
+    const out=cropCanvasByQuad(fcv,quad,is16x9);
+    commitScannedCanvas(out,is16x9?'Scanned & auto-cropped (16:9)':'Scanned & auto-cropped white page');
+  } else {
+    commitScannedCanvas(fcv,'Scanned document');
+  }
+}
+
 function openAddSheet(){
   const body=document.createElement('div'); body.className='sheet-list';
   const mk=(icon,label,fn)=>{ const b=document.createElement('button'); b.className='sheet-item';
     b.innerHTML=ic(icon)+`<span>${label}</span>`; b.addEventListener('click',()=>{closeSheet();fn();}); body.appendChild(b); };
+  if(isMobile()) mk('camera','Camera auto-scanner',openCameraScanner);
   mk('upload','Import files (PDF, JPG, PNG, …)',()=>$('#fileImport').click());
-  mk('camera','Take a photo',()=>$('#fileCamera').click());
   mk('blank','Add blank page — A4 portrait',()=>addBlank(1240,1754,'Blank A4'));
   mk('blank','Add blank page — A4 landscape',()=>addBlank(1754,1240,'Blank A4 · landscape'));
   mk('blank','Add blank page — Letter',()=>addBlank(1275,1650,'Blank Letter'));

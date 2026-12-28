@@ -38,6 +38,7 @@
     <h1>Drop your PDFs &amp; images <em>on the desk.</em></h1>
     <p class="lede">Rkrid turns PDFs, photos and scans into one clean, ordered document. Reorder pages, crop, enhance, add text, erase what you don't want — then export as PDF or ZIP.</p>
     <div class="cta-row">
+      <button class="btn btn-sec cam-mob-only" id="btnScanEmpty"></button>
       <button class="btn btn-primary" id="btnImportMain"></button>
     </div>
     <div class="fmt-row" aria-label="Supported formats">
@@ -82,6 +83,7 @@
 
 <!-- ================= BULK BAR ================= -->
 <div id="bulkBar" hidden="">
+  <button class="bb-btn cam-mob-only" id="bulkCamera" title="Camera scan" aria-label="Camera scan"></button>
   <button class="bb-btn" id="bulkImport" title="Import files" aria-label="Import files"></button>
   <span class="bb-count" id="bulkCount">0 selected</span>
   <button class="bb-btn" id="bulkClear" aria-label="Clear selection"></button>
@@ -243,6 +245,28 @@
     <button class="btn btn-primary" id="pickConfirm"></button>
   </div>
 </div></div>
+
+<!-- ================= CAMERA SCANNER (MOBILE) ================= -->
+<div id="scanOverlay" hidden="" role="dialog" aria-modal="true" aria-label="Camera document scanner">
+  <div class="scan-top">
+    <button type="button" class="icon-btn" id="scanClose" aria-label="Close scanner"></button>
+    <div class="seg scan-ratio" role="group" aria-label="Document aspect ratio">
+      <button type="button" class="on" data-ratio="auto">Auto</button>
+      <button type="button" data-ratio="16:9">16:9</button>
+    </div>
+    <button type="button" class="btn btn-sm scan-auto-btn on" id="scanAutoToggle">Auto: ON</button>
+  </div>
+  <div class="scan-view" id="scanView">
+    <video id="scanVideo" autoplay="" playsinline="" muted=""></video>
+    <canvas id="scanHud"></canvas>
+    <div class="scan-status" id="scanStatus">Point camera at white page…</div>
+  </div>
+  <div class="scan-bot">
+    <button type="button" class="btn btn-sec btn-sm" id="scanNativeBtn">Camera App</button>
+    <button type="button" class="scan-shutter" id="scanCapture" aria-label="Capture document"></button>
+    <button type="button" class="btn btn-sec btn-sm" id="scanTorch" hidden="">Flash</button>
+  </div>
+</div>
 
 <!-- hosts -->
 <div id="sheetHost" hidden=""></div>
