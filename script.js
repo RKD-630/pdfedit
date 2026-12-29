@@ -405,6 +405,7 @@ async function importFiles(fileList,opts={}){
     pushHistory(); renderWorkspace();
     const firstPdf=added.find(p=>p.ptype==='pdf');
     if(firstPdf) openEditor(firstPdf.id);
+    else if(!$('#editor').hidden) openEditor(added[0].id);
   }
   if(errs.length) toast(errs.length===1
       ? `Couldn't import “${errs[0].name}” — ${errs[0].msg}`
@@ -1792,12 +1793,14 @@ function wireStatic(){
   $('#btnScanEmpty').innerHTML=ic('camera')+' Camera Scan';
   $('#btnImportMain').innerHTML=ic('upload')+' Import Files';
   $('#privacyLine').innerHTML=ic('shield')+'<span><b>Your files are processed locally whenever possible.</b> Nothing is uploaded — Rkrid runs entirely in your browser. *HEIC works where your browser supports it.</span>';
-  $('#mbEdit').innerHTML=ic('pencil')+'Edit'; $('#mbAdd').innerHTML=ic('plus')+'Add';
+  $('#mbEdit').innerHTML=ic('pencil')+'Edit';
+  $('#mbCam').innerHTML=ic('camera'); $('#mbGallery').innerHTML=ic('image');
   $('#mbTools').innerHTML=ic('grid')+'Tools'; $('#mbAdjust').innerHTML=ic('sun')+'Adjust';
   $('#mbExport').innerHTML=ic('download')+'Export';
   $('#bulkCamera').innerHTML=ic('camera');
   $('#bulkImport').innerHTML=ic('upload');
   $('#scanClose').innerHTML=ic('x');
+  $('#scanGallery').innerHTML=ic('image');
   $('#bulkSavePdf').innerHTML=ic('file')+'<span>Save PDF</span>';
   $('#bulkRemove').innerHTML=ic('trash')+'<span>Remove</span>'; $('#bulkClear').innerHTML=ic('x');
   $('#edBack').innerHTML=ic('arrowL'); $('#edDone').innerHTML=ic('check')+'<span>Done</span>';
@@ -1994,16 +1997,19 @@ function wireStatic(){
   $('#trayDrop').addEventListener('click',openImport);
   $('#trayDrop').addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();openImport();} });
   $('#btnAdd').addEventListener('click',openAddSheet);
-  $('#mbAdd').addEventListener('click',openAddSheet);
+  $('#mbCam').addEventListener('click',openCameraScanner);
+  $('#mbGallery').addEventListener('click',()=>$('#fileGallery').click());
   $('#bulkCamera').addEventListener('click',openCameraScanner);
   $('#bulkImport').addEventListener('click',openImport);
   $('#fileImport').addEventListener('change',e=>{ importFiles(e.target.files); e.target.value=''; });
+  $('#fileGallery').addEventListener('change',e=>{ importFiles(e.target.files); e.target.value=''; });
   $('#fileReplace').addEventListener('change',e=>{ if(replaceTargetId) handleReplaceFiles(e.target.files,replaceTargetId);
     replaceTargetId=null; e.target.value=''; });
   $('#fileCamera').addEventListener('change',e=>{ const f=e.target.files?.[0]; e.target.value=''; if(f) handleCameraPhotoFile(f); });
   /* camera auto-scanner bindings */
   $('#scanClose').addEventListener('click',closeScanner);
   $('#scanCapture').addEventListener('click',captureCameraScan);
+  $('#scanGallery').addEventListener('click',()=>{ closeScanner(); $('#fileGallery').click(); });
   $('#scanNativeBtn').addEventListener('click',()=>{ closeScanner(); $('#fileCamera').click(); });
   $('#scanAutoToggle').addEventListener('click',()=>{
     scanState.auto=!scanState.auto; scanState.steadyTicks=0;

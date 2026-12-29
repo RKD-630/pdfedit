@@ -90,10 +90,13 @@
 </div>
 
 <!-- ================= MOBILE BAR ================= -->
-<nav id="mobilebar" aria-label="Main actions"><div class="mb-grid" style="grid-template-columns:repeat(5,1fr)">
+<nav id="mobilebar" aria-label="Main actions"><div class="mb-grid">
   <button class="mb-btn" id="mbEdit"></button>
-  <button class="mb-btn" id="mbAdd"></button>
   <button class="mb-btn" id="mbTools"></button>
+  <div class="mb-center-dock" aria-label="Camera and gallery">
+    <button type="button" class="mb-dock-btn" id="mbCam" title="Camera scan" aria-label="Camera scan"></button>
+    <button type="button" class="mb-dock-btn" id="mbGallery" title="Gallery" aria-label="Open gallery"></button>
+  </div>
   <button class="mb-btn" id="mbAdjust"></button>
   <button class="mb-btn" id="mbExport"></button>
 </div></nav>
@@ -262,9 +265,14 @@
     <div class="scan-status" id="scanStatus">Point camera at white page…</div>
   </div>
   <div class="scan-bot">
-    <button type="button" class="btn btn-sec btn-sm" id="scanNativeBtn">Camera App</button>
+    <div class="scan-bot-side">
+      <button type="button" class="scan-gallery-btn" id="scanGallery" title="Gallery" aria-label="Open gallery"></button>
+      <button type="button" class="btn btn-sec btn-sm" id="scanNativeBtn">Camera</button>
+    </div>
     <button type="button" class="scan-shutter" id="scanCapture" aria-label="Capture document"></button>
-    <button type="button" class="btn btn-sec btn-sm" id="scanTorch" hidden="">Flash</button>
+    <div class="scan-bot-side right">
+      <button type="button" class="btn btn-sec btn-sm" id="scanTorch" hidden="">Flash</button>
+    </div>
   </div>
 </div>
 
@@ -277,6 +285,7 @@
 <input type="file" id="fileImport" multiple="" hidden="" accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff,.svg,.heic,.heif,application/pdf,image/*" />
 <input type="file" id="fileReplace" multiple="" hidden="" accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff,.svg,.heic,.heif,application/pdf,image/*" />
 <input type="file" id="fileCamera" hidden="" accept="image/*" capture="environment" />
+<input type="file" id="fileGallery" multiple="" hidden="" accept="image/*" />
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
