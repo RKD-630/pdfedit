@@ -1797,8 +1797,6 @@ function wireStatic(){
   $('#mbCam').innerHTML=ic('camera'); $('#mbGallery').innerHTML=ic('image');
   $('#mbTools').innerHTML=ic('grid')+'Tools'; $('#mbAdjust').innerHTML=ic('sun')+'Adjust';
   $('#mbExport').innerHTML=ic('download')+'Export';
-  $('#bulkCamera').innerHTML=ic('camera');
-  $('#bulkImport').innerHTML=ic('upload');
   $('#scanClose').innerHTML=ic('x');
   $('#scanGallery').innerHTML=ic('image');
   $('#bulkSavePdf').innerHTML=ic('file')+'<span>Save PDF</span>';
@@ -1998,18 +1996,15 @@ function wireStatic(){
   $('#trayDrop').addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();openImport();} });
   $('#btnAdd').addEventListener('click',openAddSheet);
   $('#mbCam').addEventListener('click',openCameraScanner);
-  $('#mbGallery').addEventListener('click',()=>$('#fileGallery').click());
-  $('#bulkCamera').addEventListener('click',openCameraScanner);
-  $('#bulkImport').addEventListener('click',openImport);
+  $('#mbGallery').addEventListener('click',openImport);
   $('#fileImport').addEventListener('change',e=>{ importFiles(e.target.files); e.target.value=''; });
-  $('#fileGallery').addEventListener('change',e=>{ importFiles(e.target.files); e.target.value=''; });
   $('#fileReplace').addEventListener('change',e=>{ if(replaceTargetId) handleReplaceFiles(e.target.files,replaceTargetId);
     replaceTargetId=null; e.target.value=''; });
   $('#fileCamera').addEventListener('change',e=>{ const f=e.target.files?.[0]; e.target.value=''; if(f) handleCameraPhotoFile(f); });
   /* camera auto-scanner bindings */
   $('#scanClose').addEventListener('click',closeScanner);
   $('#scanCapture').addEventListener('click',captureCameraScan);
-  $('#scanGallery').addEventListener('click',()=>{ closeScanner(); $('#fileGallery').click(); });
+  $('#scanGallery').addEventListener('click',()=>{ closeScanner(); openImport(); });
   $('#scanNativeBtn').addEventListener('click',()=>{ closeScanner(); $('#fileCamera').click(); });
   $('#scanAutoToggle').addEventListener('click',()=>{
     scanState.auto=!scanState.auto; scanState.steadyTicks=0;
