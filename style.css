@@ -101,6 +101,8 @@ img,canvas,svg{display:block;max-width:100%}
 .top-mid{display:flex;align-items:center;gap:8px;margin-left:auto}
 .top-right{display:flex;align-items:center;gap:9px;margin-left:auto}
 .top-mid + .top-right{margin-left:0}
+body:not(.has-doc) #btnAdd,body:not(.has-doc) #btnViewToggle,body:not(.has-doc) .top-mid,body:not(.has-doc) #btnExport{display:none!important}
+body:not(.has-doc) .top-right{margin-left:auto}
 .seg{display:flex;background:rgba(23,27,38,.06);border-radius:10px;padding:3px;gap:2px}
 .seg button{height:32px;min-width:38px;padding:0 10px;border-radius:8px;display:inline-flex;align-items:center;
   justify-content:center;gap:6px;font-size:13px;font-weight:600;color:var(--ink2);transition:all .15s}
@@ -550,7 +552,7 @@ body:not(.has-doc) #toasts{bottom:22px}
   .tray-zone{min-height:340px;order:-1}
 }
 @media (max-width:760px){
-  :root{--mbar:66px}
+  :root{--mbar:58px}
   #topbar{height:auto;min-height:54px;padding:6px 10px;gap:6px 4px;flex-wrap:wrap;justify-content:flex-end}
   .brand{gap:7px;margin-right:auto}
   .brand-mark{width:28px;height:28px}
@@ -587,8 +589,9 @@ body:not(.has-doc) #toasts{bottom:22px}
   #mobToolBar .btn-sm{height:34px;padding:0 10px;font-size:12.5px}
   body.has-doc{padding-bottom:calc(var(--mbar) + env(safe-area-inset-bottom))}
   body.has-doc #mobilebar{display:block;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
-  .mb-btn{min-width:0;min-height:54px;padding:5px 2px;font-size:11px;gap:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .mb-btn svg{width:22px;height:22px}
+  .mb-btn{min-width:0;min-height:46px;padding:6px 2px;gap:0}
+  .mb-btn span{display:none}
+  .mb-btn svg{width:24px;height:24px}
   body.has-doc #editor{padding-bottom:calc(var(--mbar) + env(safe-area-inset-bottom))}
   #pageArea.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
   #pageArea.grid .pc-top{padding:8px 8px 6px;gap:6px}

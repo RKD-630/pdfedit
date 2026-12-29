@@ -786,6 +786,7 @@ function setTool(t){
   const prevTool = state.tool;
   if(prevTool==='crop'&&t!=='crop') removeCropBox();
   state.tool=t; layer.dataset.tool=t;
+  $('#edDone').hidden=!['crop','text','erase','pgnum'].includes(t);
   $('#secCrop').hidden=t!=='crop'; $('#secText').hidden=t!=='text'; $('#secErase').hidden=t!=='erase'; $('#secPgNum').hidden=t!=='pgnum';
   $$('.tool-btn').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));
   eraseCanvas.style.pointerEvents=t==='erase'?'none':'';
@@ -1793,10 +1794,10 @@ function wireStatic(){
   $('#btnScanEmpty').innerHTML=ic('camera')+' Camera Scan';
   $('#btnImportMain').innerHTML=ic('upload')+' Import Files';
   $('#privacyLine').innerHTML=ic('shield')+'<span><b>Your files are processed locally whenever possible.</b> Nothing is uploaded — Rkrid runs entirely in your browser. *HEIC works where your browser supports it.</span>';
-  $('#mbEdit').innerHTML=ic('pencil')+'Edit';
+  $('#mbEdit').innerHTML=ic('pencil')+'<span>Edit</span>';
   $('#mbCam').innerHTML=ic('camera'); $('#mbGallery').innerHTML=ic('image');
-  $('#mbTools').innerHTML=ic('grid')+'Tools'; $('#mbAdjust').innerHTML=ic('sun')+'Adjust';
-  $('#mbExport').innerHTML=ic('download')+'Export';
+  $('#mbTools').innerHTML=ic('grid')+'<span>Tools</span>'; $('#mbAdjust').innerHTML=ic('sun')+'<span>Adjust</span>';
+  $('#mbExport').innerHTML=ic('download')+'<span>Export</span>';
   $('#scanClose').innerHTML=ic('x');
   $('#scanGallery').innerHTML=ic('image');
   $('#bulkSavePdf').innerHTML=ic('file')+'<span>Save PDF</span>';
@@ -1882,7 +1883,14 @@ function wireStatic(){
   buildAdjust(); buildTextControls($('#textContent')); buildEraseControls($('#eraseContent'));
   /* editor chrome */
   $('#edBack').addEventListener('click',()=>closeEditor());
-  $('#edDone').addEventListener('click',()=>closeEditor());
+  $('#edDone').addEventListener('click',async ()=>{
+    if(document.activeElement?.closest?.('.tb-text')) document.activeElement.blur();
+    closeSheet();
+    if(state.tool==='crop') await applyCrop();
+    else if(state.tool) setTool('');
+    else refreshEditor();
+    toast('Changes saved','ok');
+  });
   const goEditorPage = (dir) => {
     const i=idxOf(state.editingId), j=i+dir;
     if(i<0||j<0||j>=state.pages.length) return;
