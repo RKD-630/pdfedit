@@ -1080,6 +1080,7 @@ function buildAdjust(){
       <div class="flt-grid">` +
         PDF_FILTERS.map(([k,lab])=>`<button type="button" class="flt-btn" data-filter="${k}"><span class="flt-thumb"><canvas></canvas></span><span class="flt-lbl">${lab}</span></button>`).join('') +
       `</div>
+      <button type="button" class="btn btn-primary btn-sm btn-block" id="fltApplyAll" style="margin-top:12px"></button>
     </div>`;
 
   $$('.adj-tab').forEach(b => b.addEventListener('click', () => {
@@ -1124,6 +1125,14 @@ function buildAdjust(){
     b.scrollIntoView({inline:'nearest', block:'nearest'});
     syncAdjust(); renderEditorCanvas(); markDirty([p]); pushHistory();
   }));
+  $('#fltApplyAll').addEventListener('click', () => {
+    const p = currentPage(); if(!p || !state.pages.length) return;
+    const f = p.filter || 'none';
+    state.pages.forEach(pg => { pg.filter = f; });
+    pushHistory(); markDirty(state.pages);
+    const lbl = (PDF_FILTERS.find(x => x[0] === f) || [,'Original'])[1];
+    toast(`Applied “${lbl}” to all ${state.pages.length} page${state.pages.length===1?'':'s'}`,'ok');
+  });
 }
 function syncAdjust(){
   const p = currentPage(); if(!p) return;
@@ -1155,6 +1164,12 @@ function syncAdjust(){
 
   const curF = p.filter || 'none';
   $$('.flt-btn').forEach(b => b.classList.toggle('on', b.dataset.filter === curF));
+  const fltAll = $('#fltApplyAll');
+  if(fltAll){
+    const lbl = (PDF_FILTERS.find(x => x[0] === curF) || [,'Original'])[1];
+    fltAll.innerHTML = `${ic('check')} Apply “${lbl}” to all pages (${state.pages.length})`;
+    fltAll.disabled = state.pages.length <= 1;
+  }
   if(activeAdjTab === 'filters'){
     renderFilterPreviews();
     $('#adjPaneFilters .flt-btn.on')?.scrollIntoView({inline:'nearest', block:'nearest'});
