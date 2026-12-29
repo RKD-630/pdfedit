@@ -2062,8 +2062,6 @@ function wireStatic(){
       {label:'Text',icon:'type',fn:()=>{ setTool('text'); openSheet({title:'Text',body:$('#secText')}); }},
       {label:'Erase',icon:'eraser',fn:()=>{ setTool('erase'); openSheet({title:'Erase',body:$('#secErase')}); }},
       {label:'Page Numbers',icon:'hash',fn:()=>{ setTool('pgnum'); openSheet({title:'Page Numbers',body:$('#secPgNum')}); }},
-      {label:'Rotate left',icon:'rotL',fn:()=>rotatePage(state.editingId,-90)},
-      {label:'Rotate right',icon:'rotR',fn:()=>rotatePage(state.editingId,90)},
       {label:'Replace page',icon:'replace',fn:()=>pageAction(state.editingId,'replace')},
       {label:'Duplicate page',icon:'pages',fn:()=>duplicatePage(state.editingId)},
       {label:'Remove page',icon:'trash',fn:()=>removePages([state.editingId]),danger:true}
